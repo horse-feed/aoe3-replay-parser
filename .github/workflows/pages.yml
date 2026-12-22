@@ -18,6 +18,8 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo build --release --locked --target wasm32-unknown-unknown -p aoe3_wasm
       - run: cp target/wasm32-unknown-unknown/release/aoe3_wasm.wasm web/aoe3_parser.wasm
+      # Browsers keep files for ten minutes. New addresses stop them from mixing two versions.
+      - run: sed -i -E "s/(app\.js|style\.css)\"/\1?${GITHUB_SHA::8}\"/" web/index.html && grep -c "?${GITHUB_SHA::8}" web/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

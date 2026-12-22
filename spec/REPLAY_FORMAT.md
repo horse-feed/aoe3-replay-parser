@@ -447,7 +447,8 @@ Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
   the order on screen. The file in the replay itself has the right order (section 3.6): of 2,204 names checked against the arrival message, all but
   the 17 of cards that the game announces under another name match. An AI player's deck 0 is stored empty; the AI fills it at the
   start of the game with one command 66 per card, and the same order applies.
-- **Replays up to 199293** do not contain the home city files. With those of 201696, 163 of 168 names match the arrival message.
+- **Replays up to 199293** do not contain the home city files. With those of 201696, and three cards
+  that were removed before it, 723 of 759 names in 76 games match the arrival message. Of the 36 others, 15 are from one Ottoman deck of 192285.
 - With several shipments under way, each arrives 40 s after the one before, not 40 s after its order.
 - `federal_card`: that list grows with the `AddHomeCityCard` effects of each state or Mexican revolution, in order of
   research. All 7 uses with an arrival message match.

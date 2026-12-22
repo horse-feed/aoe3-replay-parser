@@ -31,6 +31,10 @@ pub fn parse_teams(data: &[u8]) -> Vec<Team> {
                                     .unwrap_or_default();
                             r.skip(str_len * 2).map_err(|_| ())?;
                             let member_count = r.read_u32().map_err(|_| ())? as usize;
+                            // "TE" also occurs by chance, with any number after it.
+                            if member_count > 16 {
+                                return Err(());
+                            }
                             let mut members = Vec::with_capacity(member_count);
                             for _ in 0..member_count {
                                 members.push(r.read_u32().map_err(|_| ())?);
@@ -60,4 +64,17 @@ fn decode_utf16le(data: &[u8]) -> Option<String> {
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
     String::from_utf16(&chars).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_teams;
+
+    #[test]
+    fn a_chance_match_asks_for_no_memory() {
+        // Tag, 4 bytes, key 12, team 1, a name of 0 letters, then the number of members.
+        let team = |members: u32| [b"TE\0\0\0\0".as_slice(), &12u32.to_le_bytes(), &1u32.to_le_bytes(), &[0; 4], &members.to_le_bytes(), &7u32.to_le_bytes()].concat();
+        assert!(parse_teams(&team(u32::MAX)).is_empty());
+        assert_eq!(parse_teams(&team(1))[0].members, [7]);
+    }
 }

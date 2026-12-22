@@ -204,6 +204,16 @@ impl GameFiles {
         (self.abilities, self.powers, self.civs) = Default::default();
     }
 
+    /// Puts a card that older builds still had back in its place, before the card `before` of the same home city.
+    pub fn restore_card(&mut self, name: &str, before: &str) {
+        for home in self.home_cities.values_mut() {
+            let Some(mut card) = home.cards.get(&before.to_ascii_lowercase()).cloned() else { continue };
+            home.cards.values_mut().filter(|c| c.rank >= card.rank).for_each(|c| c.rank += 1);
+            (card.amount, card.limit) = (0, 1);
+            home.cards.insert(name.to_ascii_lowercase(), card);
+        }
+    }
+
     /// Whether all files that names depend on were found.
     pub fn complete(&self) -> bool {
         !(self.abilities.is_empty() || self.powers.is_empty() || self.unit_commands.is_empty() || self.home_cities.is_empty() || self.technologies.is_empty())

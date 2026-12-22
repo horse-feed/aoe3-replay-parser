@@ -313,7 +313,7 @@ function events(r) {
 
 /** The English name, made from that of the map's file. The recorded name is in the host's language, or that of a list of maps. */
 function mapName(s) {
-  const file = s.map_file === 'unknown' ? '' : s.map_file, known = { euBalkans: 'Balkan Mountains' };
+  const file = s.map_file === 'unknown' || /-\d{6,}$/.test(s.map_file) ? '' : s.map_file, known = { euBalkans: 'Balkan Mountains', euKarelian: 'Karelian Lakes' }; // a number at the end: made by a player
   return known[file] ?? ((file || s.map_name || s.map_set.replace(/\.xs$/i, '')).replace(/^(eu|af)(?=[A-Z])/, '').replace(/Dry$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/(^| )[a-z]/g, (c) => c.toUpperCase()) || 'Unknown');
 }
 
@@ -346,18 +346,18 @@ function result(r, p) {
 }
 
 function players(r) {
-  const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : '');
+  const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : ''), teams = r.players.length > 2;
   const group = (text, span, css = 'edge') => el('th', { colSpan: span, className: css }, text);
-  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.confirms ? [['Research done', 'n edge']] : []),
-    ['Commands/min', r.confirms ? 'n' : 'n edge'], ['Without control groups', 'n'], ['Units lost', 'n']];
+  const heads = ['Player', ...(teams ? ['Team'] : []), 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.confirms ? [['Research', 'n edge']] : []),
+    [withTip(el('span', { tabIndex: 0 }, 'Commands/min'), 'Commands/min', 'Without control groups'), r.confirms ? 'n' : 'n edge'], ['Units lost', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
-    p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], won(r, p) ? el('span', { className: 'won' }, 'Won') : result(r, p),
+    ...(teams ? [p.team_id > 0 ? String(p.team_id) : ''] : []), p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], won(r, p) ? el('span', { className: 'won' }, 'Won') : result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
-    ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.confirms ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'], [r.lost[p.slot_id] ? `≥ ${r.lost[p.slot_id]}` : '–', 'n'],
+    ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount - p.controlGroups), r.confirms ? 'n' : 'n edge'], [r.lost[p.slot_id] ? `≥ ${r.lost[p.slot_id]}` : '–', 'n'],
   ]));
   return panel('Players', '', el('div', { className: 'scroll wide' }, el('table', {},
-    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.confirms ? 4 : 3)), row(heads, 'th')),
+    el('thead', {}, el('tr', { className: 'group' }, group('', teams ? 5 : 4, ''), group('Age reached', 4), group('Activity', r.confirms ? 3 : 2)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
 

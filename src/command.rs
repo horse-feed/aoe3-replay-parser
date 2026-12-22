@@ -615,10 +615,11 @@ fn parse_subcommand(
             }
         }
         37 => {
-            // control_group
+            // control_group: one command per unit added, or for the units taken out. The game
+            // also takes out a unit that dies. Recalling a group sends nothing.
             let action_byte = r.read_byte()?;
             let group = r.read_u32()?;
-            let action = if action_byte == 1 { "assign" } else { "select" };
+            let action = if action_byte == 1 { "add" } else { "remove" };
             details.insert("action_type".into(), Value::from(action_byte));
             details.insert("action".into(), Value::from(action));
             details.insert("group".into(), Value::from(group));

@@ -8,8 +8,8 @@ This document has the same layout for reading, plus the world state, the evidenc
 fail if the two disagree.
 
 Contents: [1 Versions](#1-versions) · [2 File container](#2-file-container) · [3 Setup and world state](#3-setup-and-world-state) ·
-[4 Command stream](#4-command-stream) · [5 Command prefix](#5-command-prefix) · [6 Commands](#6-commands) · [7 Lists](#7-lists) ·
-[8 Open questions](#8-open-questions)
+[4 Command stream](#4-command-stream) · [5 Command prefix](#5-command-prefix) · [6 Commands](#6-commands) · [7 Losses](#7-losses) · [8 Lists](#8-lists) ·
+[9 Open questions](#9-open-questions)
 
 ## 1. Versions
 
@@ -294,7 +294,7 @@ Move or act on an entity. Also sent, as a copy, right after set_gather_point wit
 |---|---|---|---|
 | 0 | u32 | `target_entity_id` | 0xFFFFFFFF for a move to a place on the ground |
 | 4 | f32 | `unknown_4` | 0 in all but 70 of the moves seen. Those hold 2.5, 5, 8 or 15 and have order flag 0x00020000 set; perhaps a distance |
-| 8 | f32 | `x` | Where the target entity is. All -1.0 for a ground move, whose destination is the entry in the prefix field `positions` |
+| 8 | f32 | `x` | Where the player clicked on the target entity. All -1.0 for a ground move, whose destination is the entry in the prefix field `positions` |
 | 12 | f32 | `y` |  |
 | 16 | f32 | `z` |  |
 | 20 | f32 | `unknown_20` | Always 1.0 |
@@ -468,7 +468,7 @@ Buy or sell at the market.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `resource_type` | See `resource`, section 7 |
+| 0 | u32 | `resource_type` | See `resource`, section 8 |
 | 4 | u32 | `unknown_4` |  |
 | 8 | f32 | `amount` | Positive = buy, negative = sell |
 
@@ -526,7 +526,7 @@ Send resources to another player.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `resource_type` | See `resource`, section 7 |
+| 0 | u32 | `resource_type` | See `resource`, section 8 |
 | 4 | u32 | `recipient_slot` |  |
 | 8 | f32 | `amount` |  |
 | 12 | f32 | `tax_amount` |  |
@@ -616,7 +616,7 @@ Turn on auto-scouting.
 
 ### Cmd 37 — `control_group` — CONFIRMED
 
-Assign or select a control group.
+Add a unit to a control group (one command per unit), or take units out. The game sends the removal by itself when a unit dies. Recalling a group sends nothing.
 
 **Seen in builds:** all nine builds tested
 
@@ -624,7 +624,7 @@ Assign or select a control group.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u8 | `action_type` | 1 = assign, 0 = select |
+| 0 | u8 | `action_type` | 1 = add, 0 = remove |
 | 1 | u32 | `group` |  |
 
 ### Cmd 41 — `ai_chat` — CONFIRMED
@@ -797,7 +797,7 @@ Set the stance or formation of units.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `stance_id` | See `stance`, section 7 |
+| 0 | u32 | `stance_id` | See `stance`, section 8 |
 | 4 | u32 | `unknown_4` | Builds up to 386756. Uninitialized memory |
 | 4 | u32 | `unit_proto_id` | Builds from 608482. Type of the selected unit |
 | 8 | u32 | `unknown_8` | Builds from 608482. Uninitialized memory |
@@ -850,7 +850,7 @@ Set where shipments arrive.
 | Offset | Type | Field | Description |
 |---|---|---|---|
 | 0 | u32 | `entity_id` | The building |
-| 4 | u32 | `shipment_type` | See `shipment_type`, section 7 |
+| 4 | u32 | `shipment_type` | See `shipment_type`, section 8 |
 
 ### Cmd 62 — `trigger_ability` — CONFIRMED
 
@@ -1014,14 +1014,28 @@ Deposit resources in the Lombards. One click deposits 250; 300 in 2022.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `resource_type` | See `resource`, section 7 |
+| 0 | u32 | `resource_type` | See `resource`, section 8 |
 | 4 | f32 | `amount` | 300 in a game from August 2022 (build 208935), 250 since |
 
 - Three clicks (food, wood, coin) gave resources 2, 1 and 0. Nothing tells which Lombard was used.
 
-## 7. Lists
+## 7. Losses
 
-### 7.1 Civs
+No command says that a unit died, but two traces do:
+
+1. **Command 37 with `action_type` 0 for one unit**, and no other command 37 of that player within 60 ms that adds
+   units. The game sends it when a unit in a control group dies. A living unit is in it now and then, when the player
+   takes it out of the group; it soon appears again in an order or selection.
+2. **A gap in the orders.** `selected_ids` lists only units that exist. When a group gets a new order and a few of its units
+   are missing (at most as many as are still there, and at least two are), these units are gone if they never appear again and are in no control group.
+
+Test: 296 games, with the recording player's selections held back. Of 16,136 units found by the first trace, 0.1% were
+selected later, so were alive; of 4,780 found by the second, 2.5%. Units outside control groups that got no more orders
+leave neither trace, so a count is a minimum. `src/fights.rs` has the code.
+
+## 8. Lists
+
+### 8.1 Civs
 
 Ids are positions in `civs.xml`, counted from 1. Up to 45 they are the same in all builds tested. **46 and 47 have this meaning only from build 608630**; before that they were native civs.
 
@@ -1052,7 +1066,7 @@ Ids are positions in `civs.xml`, counted from 1. Up to 45 they are the same in a
 | 46 | Danes |
 | 47 | Poles |
 
-### 7.2 Stances
+### 8.2 Stances
 
 Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a replay.
 
@@ -1097,7 +1111,7 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 | 36 | VolleyInsurgente |
 | 37 | ShipStealth |
 
-### 7.3 Small lists
+### 8.3 Small lists
 
 | List | Values |
 |---|---|
@@ -1107,7 +1121,7 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 | `difficulty` | 0 Easy, 1 Standard, 2 Moderate, 3 Hard, 4 Hardest, 5 Extreme |
 | `game_speed` | 0 Slow, 1 Normal, 2 Fast |
 
-## 8. Open questions
+## 9. Open questions
 
 - Command 0: the distance-like number in 70 moves.
 - Commands 6, 24, 26 and 65: never seen.

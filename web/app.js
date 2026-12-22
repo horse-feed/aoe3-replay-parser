@@ -213,6 +213,7 @@ function events(r) {
     for (const o of merged) list.push({ time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
+  for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', '), basis: '' });
   for (const m of r.said) {
     const text = spaced(m.text), t = lookup.messages;
     const personal = /^Your? /.test(text) || (t && (inside(text, t.done) || inside(text, t.shipped) || t.cards[text])), id = `${m.time}|${m.text}|${personal ? m.to_id : ''}`;
@@ -260,15 +261,15 @@ function players(r) {
   const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : '');
   const group = (text, span, css = 'edge') => el('th', { colSpan: span, className: css }, text);
   const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.confirms ? [['Research done', 'n edge']] : []),
-    ['Commands/min', r.confirms ? 'n' : 'n edge'], ['Without control groups', 'n']];
+    ['Commands/min', r.confirms ? 'n' : 'n edge'], ['Without control groups', 'n'], ['Units lost', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
     p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
-    ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.confirms ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
+    ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.confirms ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'], [r.lost[p.slot_id] ? `≥ ${r.lost[p.slot_id]}` : '–', 'n'],
   ]));
   return panel('Players', '', el('div', { className: 'scroll wide' }, el('table', {},
-    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.confirms ? 3 : 2)), row(heads, 'th')),
+    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.confirms ? 4 : 3)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
 
@@ -293,6 +294,21 @@ function timeline(r) {
   const mark = (css, text) => el('span', {}, el('i', { className: css }), text);
   return panel('Ages and shipments', '', body(...lanes, el('div', { className: 'lane', style: 'margin:0' }, el('span', {}), axis)),
     el('div', { className: 'legend' }, mark('done', 'Shipment arrived'), mark('', 'Shipment ordered'), mark('gone', 'Shipment cancelled'), mark('hatch', 'Advancing to the next age')));
+}
+
+const LOSSES = ['Limitations', 'A unit counts as lost when the game removes it from its control group, or when it is missing from its group’s next order, and it never appears again.',
+  'The numbers are minimums, because units without a control group often leave no trace.', 'In a test with 296 games, about 1 in 150 units counted as lost was still alive.'];
+
+function fights(r) {
+  if (!r.fights.length) return null;
+  const rows = r.fights.map((f) => row([[`${clock(f.start)} – ${clock(f.end)}`, 'n t'],
+    ...r.players.map((p) => {
+      const side = f.sides.find((s) => s.slot_id === p.slot_id);
+      return [side?.lost ? el('span', {}, `≥ ${side.lost}`, side.lost_villagers ? el('span', { className: 'muted' }, `, including ${side.lost_villagers} ${side.lost_villagers === 1 ? 'villager' : 'villagers'}`) : null) : '–', 'edge'];
+    }), [el('button', { className: 'link', onclick: () => r.showMap(f.start) }, 'Show on map'), 'edge']]));
+  return panel('Fights', '', el('div', { className: 'scroll tall wide', tabIndex: 0 }, el('table', {},
+    el('thead', {}, el('tr', { className: 'group' }, el('th', {}), el('th', { colSpan: r.players.length, className: 'edge' }, 'Units lost'), el('th', { className: 'edge' })),
+      row([['Time', 'n'], ...r.players.map((p) => [label(p), 'edge']), ['', 'edge']], 'th')), el('tbody', {}, ...rows))), info(...LOSSES));
 }
 
 /** series: [{ player, values }], one value per minute mark. */
@@ -360,7 +376,7 @@ function commandTable(r) {
     [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')])));
 }
 
-const overview = (r) => [facts(r), players(r), timeline(r), ...charts(r), commandTable(r)];
+const overview = (r) => [facts(r), players(r), timeline(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
 
 // ---- build orders -----------------------------------------------------------
 
@@ -575,9 +591,9 @@ function mapView(r) {
   const start = objects.filter((o) => shade.has(o.owner) && !/^crate/i.test(o.name)), isBase = (o) => /town|TC$|wagon/i.test(o.name);
   for (const o of start) spots.push({ x: o.x, z: o.z, size: isBase(o) ? 9 : 3, from: 0, layer: 'Starting units', lines: [english('units', o.name), `${who.get(o.owner)}, at the start`] });
   const FRAME = { mine: '#e0a81c', hunt: '#a8542a', herd: '#a8542a', berries: '#a03a78', fish: '#1d6f9c', site: '#3f4a59' };
-  const layers = { Resources: true, Treasures: true, 'Starting units': true, 'Buildings placed': true, Moves: true, 'Attack-moves': true };
+  const layers = { Resources: true, Treasures: true, 'Starting units': true, 'Buildings placed': true, Moves: true, 'Attack-moves': true, Fights: true };
   const FADE = 8000; // game time for which an order stays visible
-  let now = r.end, speed = 30, running = false, waiting = 0;
+  let now = r.mapTime ?? r.end, speed = 30, running = false, waiting = 0;
   const draw = () => {
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.drawImage(ground, 0, 0); g.restore();
     if (layers.Resources) for (const s of groups) badge(g, s.x, s.z, s.kind === 'site' ? 7 : 6, s.icon, FRAME[s.kind]);
@@ -616,6 +632,15 @@ function mapView(r) {
       });
     }
     g.globalAlpha = 1;
+    if (layers.Fights) for (const f of r.fights) {
+      if (now < f.start || now > f.end + FADE) continue;
+      upright(g, f.x, f.z, () => {
+        g.beginPath(); g.arc(0, 0, 26, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); g.strokeStyle = '#b3261e'; g.lineWidth = 2; g.stroke();
+        const lines = f.sides.filter((s) => s.lost).map((s) => [`≥ ${s.lost} lost`, shade.get(s.slot_id)]);
+        g.font = '600 9px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
+        lines.forEach(([text, color], i) => { const y = -30 - 11 * (lines.length - 1 - i); g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeText(text, 0, y); g.fillStyle = color; g.fillText(text, 0, y); });
+      });
+    }
   };
   /** Pictures arrive one by one: draw once for all that came in the same moment. */
   let groundWaits = false;
@@ -646,7 +671,7 @@ function mapView(r) {
   };
   const slider = el('input', { type: 'range', min: 0, max: Math.round(r.end), step: 1000, ariaLabel: 'Game time' });
   const out = el('output', {}), button = el('button', { className: 'button' }, 'Play');
-  const show = () => { slider.value = now; out.textContent = clock(now); draw(); list(); };
+  const show = () => { slider.value = r.mapTime = now; out.textContent = clock(now); draw(); list(); };
   const stop = () => { running = false; button.textContent = 'Play'; };
   const frame = (last) => (tick) => {
     if (!running) return;
@@ -669,7 +694,7 @@ function mapView(r) {
     panel('Map', '', body(el('div', { className: 'play' }, button, pace, slider, out),
       el('div', { className: 'controls', style: 'margin-top:8px' }, ...Object.keys(layers).map((name) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => { layers[name] = e.target.checked; draw(); } }), name))), canvas,
       el('div', { className: 'legend', style: 'margin-top:8px' }, ...r.players.map(label), ...[['mine', 'Mine'], ['hunt', 'Animals'], ['berries', 'Berries'], ['fish', 'Fish'], ['site', 'Trading post site']].filter(([k]) => groups.some((s) => s.kind === k)).map(([k, text]) => el('span', {}, el('span', { className: 'key round', style: `--bright:${FRAME[k]}` }), text)))),
-      info('Limitations', 'The map shows orders, not the real positions of units.', 'An arrow goes from where the same units were last sent to where they are sent now. A cross is an attack-move. They fade after 8 seconds.', 'Buildings appear when they are ordered. Some may never have been built, and destroyed ones stay on the map.', 'Battles and losses are not recorded.')),
+      info('Limitations', 'The map shows orders, not the real positions of units.', 'An arrow goes from where the same units were last sent to where they are sent now. A cross is an attack-move. They fade after 8 seconds.', 'Buildings appear when they are ordered. Some may never have been built, and destroyed ones stay on the map.', 'A red ring is a fight. Its losses are minimums.')),
     panel('Events up to this time', '', el('div', { className: 'scroll feed', style: 'max-height:720px', tabIndex: 0 }, el('table', {}, el('thead', {}, row([['Time', 'n'], 'Player', 'Event'], 'th')), feed))))];
 }
 
@@ -707,6 +732,7 @@ function eventLog(r, file) {
 
 function report(parsed, file) {
   const r = prepare(parsed.summary);
+  r.showMap = (time) => { r.mapTime = time; tabs[2].click(); scrollTo(0, 0); };
   const views = [['Overview', overview], ['Build orders', buildOrders], ['Map', mapView], ['Event log', eventLog]];
   const page = el('div', { className: 'page', role: 'tabpanel' });
   const tabs = views.map(([name, make]) => {

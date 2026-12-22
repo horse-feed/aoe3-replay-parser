@@ -5,7 +5,7 @@
 //! `summary()` and `full()` then pick what `result_ptr()` and `result_len()` point
 //! at: UTF-8 JSON. The page is single-threaded, so one replay is kept at a time.
 
-use aoe3_parser::{analysis, shipment, types::ReplayData};
+use aoe3_parser::{analysis, fights, shipment, types::ReplayData};
 use serde_json::json;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -100,10 +100,15 @@ pub extern "C" fn summary() {
                 false => json!([a.time, a.player_slot_id, x, z, kind, a.selected_ids.len()]),
             })
         }).collect();
+        let found = fights::find(r, true);
+        let mut lost: BTreeMap<u32, usize> = BTreeMap::new();
+        for l in &found.losses {
+            *lost.entry(l.slot_id).or_default() += 1;
+        }
         s.result = json!({
             "build": r.build_number, "settings": r.settings, "duration_seconds": r.duration_seconds,
             "resumed_at_ms": r.resumed_at_ms, "warnings": r.warnings, "players": players, "chat": r.chat,
-            "orders": orders,
+            "orders": orders, "fights": found.fights, "lost": lost,
             "winner": analysis::detect_winner(&r.players, &r.resigns),
             "map": {
                 "size_x": start.size_x, "size_z": start.size_z, "terrain": start.terrain, "objects": start.objects,

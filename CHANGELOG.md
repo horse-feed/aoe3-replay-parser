@@ -26,6 +26,9 @@ Entries of `age_ups` also have a `tech_name`.
 The demo page is now an analysis tool with tabs for the overview, build orders (with the
 decks and icons, drawn with the game's art), a map with playback, and an event log with CSV export. The map shows the game's ground,
 resources, treasures and buildings.
+The new module `fights` finds lost units and fights; the demo page shows them. Command 37 `control_group` was described wrongly:
+type 0 removes units from a group, and the game sends it when a unit dies. `action` is now `add` or `remove`.
+
 Ages reached, completed research and arrived shipments are recognized in all 15 languages of the game.
 
 After a revolution, shipments get the names of the cards from the revolution's own deck. They had the names of the old deck.

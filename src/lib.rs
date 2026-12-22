@@ -20,6 +20,7 @@ pub mod name_table;
 pub mod lookup;
 pub mod analysis;
 pub mod shipment;
+pub mod fights;
 pub mod map_state;
 
 use error::Result;

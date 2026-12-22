@@ -144,7 +144,7 @@
       "payload": [
         {"name": "target_entity_id", "type": "u32", "doc": "0xFFFFFFFF for a move to a place on the ground"},
         {"name": "unknown_4", "type": "f32", "doc": "0 in all but 70 of the moves seen. Those hold 2.5, 5, 8 or 15 and have order flag 0x00020000 set; perhaps a distance"},
-        {"name": "x", "type": "f32", "doc": "Where the target entity is. All -1.0 for a ground move, whose destination is the entry in the prefix field `positions`"},
+        {"name": "x", "type": "f32", "doc": "Where the player clicked on the target entity. All -1.0 for a ground move, whose destination is the entry in the prefix field `positions`"},
         {"name": "y", "type": "f32"},
         {"name": "z", "type": "f32"},
         {"name": "unknown_20", "type": "f32", "seen": [1.0]},
@@ -895,8 +895,8 @@
       "id": 37,
       "name": "control_group",
       "status": "confirmed",
-      "summary": "Assign or select a control group.",
-      "payload": [{"name": "action_type", "type": "u8", "doc": "1 = assign, 0 = select"}, {"name": "group", "type": "u32"}],
+      "summary": "Add a unit to a control group (one command per unit), or take units out. The game sends the removal by itself when a unit dies. Recalling a group sends nothing.",
+      "payload": [{"name": "action_type", "type": "u8", "doc": "1 = add, 0 = remove"}, {"name": "group", "type": "u32"}],
       "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {

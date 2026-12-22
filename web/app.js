@@ -165,10 +165,13 @@ function confirm(r, player, researches, shipments) {
 
 const PICTURED = ['food', 'wood', 'coin', 'xp', 'influence'];
 
+/** The one or two resources in a treasure, with the amounts. */
+const resources = (t) => [[t.resource, t.amount], ...[lookup.map.treasures?.[t.name]?.also ?? []].filter((a) => a.length)];
+
 /** What a treasure gives, in words. */
 function contents(t) {
   const known = lookup.map.treasures?.[t.name];
-  if (t.resource) return `+${Math.round(t.amount)} ${t.resource === 'xp' ? 'XP' : t.resource}`;
+  if (t.resource) return resources(t).map(([name, amount]) => `+${Math.round(amount)} ${name === 'xp' ? 'XP' : name}`).join(' ');
   if (known?.units?.length) {
     const count = Math.max(1, known.units.length > 1 ? 1 : Math.round(t.amount)), list = [...new Set(known.units)].map((u) => english('units', u)).join(', ');
     return `+${count} ${list}`;
@@ -181,9 +184,9 @@ function contents(t) {
 
 /** The same with the game's picture of the resource. */
 function gain(t) {
-  if (!PICTURED.includes(t.resource)) return contents(t);
-  const name = contents(t).split(' ')[1];
-  return el('span', { className: 'gain' }, `+${Math.round(t.amount)}`, el('img', { src: `gui/${t.resource}.webp`, alt: ` ${name}`, title: name }));
+  if (!resources(t).every(([name]) => PICTURED.includes(name))) return contents(t);
+  return el('span', { className: 'gain' }, ...resources(t).flatMap(([name, amount], i) => [
+    `${i ? ' ' : ''}+${Math.round(amount)}`, el('img', { src: `gui/${name}.webp`, alt: ` ${name === 'xp' ? 'XP' : name}`, title: name === 'xp' ? 'XP' : name })]));
 }
 
 /**
@@ -653,10 +656,13 @@ function mapView(r) {
       const since = now - (s.collected_ms ?? Infinity);
       if (since > FADE) return;
       if (since >= 0) { // collected: what it gave, rising and fading
-        const img = PICTURED.includes(s.resource) && picture(`gui/${s.resource}.webp`, redraw), text = img ? `+${Math.round(s.amount)}` : contents(s), y = -6 - 10 * (since / FADE);
         g.globalAlpha = Math.min(1, 2 - (2 * since) / FADE); g.font = '600 10px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
-        g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.strokeText(text, 0, y); g.fillStyle = shade.get(s.collected_by) ?? '#7a5600'; g.fillText(text, 0, y);
-        if (img) { const h = 13, w = (h * img.width) / img.height; g.drawImage(img, g.measureText(text).width / 2 + 2, y - h + 2.5, w, h); }
+        const given = resources(s).every(([name]) => PICTURED.includes(name)) ? resources(s) : [[null]];
+        given.forEach(([name, amount], i) => {
+          const img = name && picture(`gui/${name}.webp`, redraw), text = name ? `+${Math.round(amount)}` : contents(s), y = -6 - 10 * (since / FADE) - 14 * (given.length - 1 - i);
+          g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.strokeText(text, 0, y); g.fillStyle = shade.get(s.collected_by) ?? '#7a5600'; g.fillText(text, 0, y);
+          if (img) { const h = 13, w = (h * img.width) / img.height; g.drawImage(img, g.measureText(text).width / 2 + 2, y - h + 2.5, w, h); }
+        });
         g.globalAlpha = 1;
         return;
       }

@@ -5,9 +5,10 @@
 //! `summary()` and `full()` then pick what `result_ptr()` and `result_len()` point
 //! at: UTF-8 JSON. The page is single-threaded, so one replay is kept at a time.
 
-use aoe3_parser::{analysis, types::ReplayData};
+use aoe3_parser::{analysis, shipment, types::ReplayData};
 use serde_json::json;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 struct State {
@@ -45,17 +46,27 @@ pub extern "C" fn summary() {
     STATE.with_borrow_mut(|s| {
         let Some(r) = &s.replay else { return };
         let players: Vec<_> = r.players.iter().map(|p| {
+            let mut commands: BTreeMap<&str, u32> = BTreeMap::new();
             let mut minutes = vec![0u32; (r.duration_seconds / 60.0) as usize + 1];
             for a in r.actions.iter().filter(|a| a.player_slot_id == p.slot_id && !a.details.contains_key("sets_gather_point")) {
-                minutes[(a.time / 60_000) as usize] += 1;
+                *commands.entry(a.command_name.as_str()).or_default() += 1;
+                if a.command_id != 37 { // control groups come in bursts and would drown the rest
+                    minutes[(a.time / 60_000) as usize] += 1;
+                }
             }
+            // The deck picked last, or the one in play when a saved game was resumed.
+            let picked = r.actions.iter().rev().filter(|a| a.command_id == 66 && a.player_slot_id == p.slot_id)
+                .find_map(|a| a.details.get("deck_id")?.as_u64())
+                .and_then(|id| p.decks.iter().find(|d| d.deck_id as u64 == id));
+            let deck = picked.and_then(|d| shipment::sorted_deck(r.build_number.parse().unwrap_or(0), p.civ_id, &d.tech_ids, &d.card_names))
+                .map(|cards| cards.into_iter().map(|(_, name)| name).collect::<Vec<_>>());
             json!({
                 "slot_id": p.slot_id, "name": p.name, "clan": p.clan, "civ": p.civ_name, "team_id": p.team_id,
                 "rating": p.rating, "home_city_level": p.homecity_level, "ai": !p.ai_personality.is_empty(),
                 "resigned": p.resigned, "resign_time": p.resign_time,
                 "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),
                 "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX),
-                "actions_per_minute": minutes,
+                "commands": commands, "commands_per_minute": minutes, "deck": deck,
             })
         }).collect();
         // Orders with a place, for the animated map: [time, slot, x, z, kind],

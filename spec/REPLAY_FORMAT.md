@@ -224,6 +224,10 @@ are here too, with sender 0, in the language of the recording player.
 
 A **map flare** is a message as well: its text is x, y, z and a fourth number that was always 0, as in `245.535873 -2.227120 194.351563 0`.
 
+"... improvement complete." and "... Shipment has arrived." go to the player who owns the research or shipment (all 379 shipment
+messages and all but 1 of 1,431 research messages that match an order), so they confirm orders of every player. Shipments of units and
+resources are mostly not announced.
+
 Messages with time 0 can be left over from the match the recorder played before: they may name players who are not in this one.
 Skip them when looking for events such as age-ups.
 

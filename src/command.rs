@@ -560,6 +560,12 @@ fn parse_subcommand(
             details.insert("amount".into(), Value::from(amount.abs().round() as i64));
             // total payload is 12, we read 4+4+4=12, done
         }
+        71 => {
+            // sell_livestock: the selected animal
+            let resource_type = r.read_u32()?;
+            details.insert("resource_type".into(), Value::from(resource_type));
+            details.insert("resource_name".into(), Value::from(resource_name(resource_type)));
+        }
         14 => {
             // cancel - no payload; the three words before the common prefix say what
             if flags.shipment_cancel() {

@@ -207,6 +207,13 @@ function rescues(r) {
   }
 }
 
+/** Orders about resources that fit nowhere else. */
+const OTHER = {
+  ransom_confirm: () => 'Ransom explorer', trade_monopoly: () => 'Start Trade Monopoly',
+  set_trade_route_resource: (o) => `Trade route: ${o.resource === 'xp' ? 'XP' : /^[a-z]+$/.test(o.resource) ? o.resource : english('units', o.resource ?? 'unknown')}`,
+  tribute: (o) => `Tribute ${o.amount} ${o.resource}`, lombard_deposit: (o) => `Deposit ${o.amount} ${o.resource} in Lombard`,
+};
+
 /** Works out everything the views share, once per replay. */
 function prepare(r) {
   r.said = announcements(r);
@@ -237,6 +244,8 @@ function prepare(r) {
     confirm(r, p, p.techs, p.cards);
     p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
+    p.trades.push(...s.livestock_sales.map((o) => ({ time: o.time, text: `Sell livestock for ${o.resource}`, livestock: true })));
+    p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o) ?? o.order, count: 1 }));
     p.treasures = r.map.treasures.filter((t) => t.collected_by === p.slot_id).map((t) => ({
       time: t.collected_ms, text: contents(t), treasure: t, contested: t.contested,
     }));
@@ -246,7 +255,7 @@ function prepare(r) {
       ...p.units.map((o) => ({ ...o, kind: 'Unit' })), ...p.buildings.map((o) => ({ ...o, kind: 'Building' })),
       ...p.techs.map((o) => ({ ...o, kind: 'Research' })), ...p.cards.map((o) => ({ ...o, kind: 'Shipment' })),
       ...p.ageOrders.map((o) => ({ ...o, kind: 'Age-up' })), ...p.trades.map((o) => ({ ...o, kind: 'Market', count: 1 })),
-      ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
+      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
     ].sort((a, b) => a.time - b.time);
   }
   r.events = events(r);
@@ -471,18 +480,30 @@ function icon(p, o) {
   return card || small ? el('img', { src: card ? `cards/${card}.webp` : `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
+/** What a player already had when a saved game was resumed. */
+function owned(r, p) {
+  const list = new Map();
+  for (const o of r.map.objects) {
+    if (o.owner !== p.slot_id || o.name === 'HomeCityWaterSpawnFlag' || !lookup.icons.units?.[o.name]) continue;
+    const text = english('units', o.name), known = list.get(text);
+    if (known) known.count += 1; else list.set(text, { kind: 'Unit', name: o.name, text, count: 1 });
+  }
+  return [...list.values()].sort((a, b) => b.count - a.count).map((o) => el('div', { className: 'line' }, el('span', { className: 't' }), icon(p, o),
+    el('span', {}, o.text, o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null)));
+}
+
 function buildOrders(r) {
-  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
+  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', Other: 'Other' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
   let limit = 10;
   const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `${o.text} reached`)) : order(p, o));
   /** Whether it is known that this happened, and by whom. */
   const certain = (o) => Boolean(o.placed || o.done || o.cancelled || (o.treasure && !o.contested));
-  const doubt = { Unit: 'whether the unit was trained', Building: 'whether the building was placed', Research: 'whether it was finished', 'Age-up': 'whether it was finished', Shipment: 'whether it arrived', Market: 'whether the trade went through' };
+  const doubt = { Unit: 'whether the unit was trained', Building: 'whether the building was placed', Research: 'whether it was finished', 'Age-up': 'whether it was finished', Shipment: 'whether it arrived', Market: 'whether the trade went through', Other: 'whether it succeeded' }, sale = 'whether the animal was sold';
   const name = (o) => {
     const node = el('span', { className: o.cancelled ? 'off' : certain(o) ? '' : 'doubt' }, o.treasure ? gain(o.treasure) : o.text);
     if (certain(o)) return node;
-    withTip(node, o.contested ? 'Contested' : 'Not certain', o.contested ? 'Both sides went for this treasure within 5 seconds of each other. The other player may have collected it.' : `The replay records the order, but not ${doubt[o.kind]}.`);
+    withTip(node, o.contested ? 'Contested' : 'Not certain', o.contested ? 'Both sides went for this treasure within 5 seconds of each other. The other player may have collected it.' : `The replay records the order, but not ${o.livestock ? sale : doubt[o.kind]}.`);
     node.onclick = node.onfocus;
     return node;
   };
@@ -503,6 +524,7 @@ function buildOrders(r) {
       }
       return byMinute;
     });
+    if (r.resumed_at_ms) rows.push(row([['Start', 't'], ...r.players.map((p) => el('div', {}, ...owned(r, p)))]));
     for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c, i) => el('div', {}, ...c[m].map(line(r.players[i]))))]));
     holder.replaceChildren(el('div', { className: 'scroll' }, el('table', { className: 'minutes', style: `min-width:${84 + 250 * r.players.length}px` },
       el('thead', {}, row(['Minute', ...r.players.map((p) => [label(p), 'edge'])], 'th')), el('tbody', {}, ...rows))));
@@ -834,7 +856,8 @@ function report(parsed, file) {
   const top = el('div', { className: 'top' }, bar, el('span', { className: 'file', title: file.name }, file.name),
     el('button', { className: 'button', onclick: save }, 'Export JSON'), el('button', { className: 'button', onclick: () => $('file').click() }, 'Open replay'));
   tabs[0].click();
-  return [...r.warnings.map((w) => el('div', { className: 'warn' }, w)), top, page];
+  const resumed = r.resumed_at_ms ? [`This game was resumed from a save at ${clock(r.resumed_at_ms)}. The replay starts there: all times count from that moment, and earlier events are not recorded.`] : [];
+  return [...[...resumed, ...r.warnings].map((w) => el('div', { className: 'warn' }, w)), top, page];
 }
 
 // ---- opening a file ---------------------------------------------------------

@@ -6,6 +6,12 @@ Checked with four more builds: 208935, 214822, 226593 and 357687. Builds before 
 
 One click of `lombard_deposit` was 300 in build 208935; it is 250 from 305820 on.
 
+The build order now also lists Trading Posts ordered with `build_tp_socket` and livestock sold. A player's summary has
+`livestock_sales` and `other_orders` (ransoms, trade route resources, tributes, Lombard deposits, Trade Monopoly). A test fails
+if a command reaches neither and is not left out on purpose.
+
+The value in `sell_livestock` is the resource the animal is sold for (`resource_type`, was `unknown_0`).
+
 Command 67 is `move_all_military` (was `unknown_67`), confirmed in a test game on build 608630.
 
 Four more commands, each from a test game on build 608630: 64 is `trade_monopoly`, 73 `toggle_garrison_mode` (Hacienda),

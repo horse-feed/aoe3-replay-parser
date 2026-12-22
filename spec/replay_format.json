@@ -1532,8 +1532,8 @@
       "id": 71,
       "name": "sell_livestock",
       "status": "confirmed",
-      "summary": "Sell livestock.",
-      "payload": [{"name": "unknown_0", "type": "u32"}],
+      "summary": "Sell the selected animal, at a livestock market or elsewhere.",
+      "payload": [{"name": "resource_type", "type": "u32", "enum": "resource", "seen": [0, 1], "doc": "What it is sold for"}],
       "seen_in_builds": [214822, 270052, 305820, 386756],
       "examples": [
         {
@@ -1553,7 +1553,7 @@
             "positions": [],
             "selected_count": 1,
             "selected_ids": [863],
-            "unknown_0": 1,
+            "resource_type": 1,
             "unknown_a": 1,
             "unknown_c": [4294967295, 4294967295, 3],
             "unknown_d": "00",

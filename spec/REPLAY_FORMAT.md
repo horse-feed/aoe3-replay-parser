@@ -969,7 +969,7 @@ Send all military units to a place, whatever is selected: the "Move all Military
 
 ### Cmd 71 — `sell_livestock` — CONFIRMED
 
-Sell livestock.
+Sell the selected animal, at a livestock market or elsewhere. One animal is selected in all 266 orders seen. The amount is not in the file.
 
 **Seen in builds:** 214822, 270052, 305820, 386756
 
@@ -977,7 +977,7 @@ Sell livestock.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `unknown_0` |  |
+| 0 | u32 | `resource_type` | What it is sold for: 0 coin, 1 wood. See `resource`, section 8 |
 
 ### Cmd 72 — `chaos_ability_tokens` — CONFIRMED
 

@@ -48,6 +48,10 @@ pub fn build_order(actions: &[GameAction], player_slot_id: u32, max_time_ms: u32
                 get_detail_u64(&a.details, "amount"),
                 get_detail_str(&a.details, "resource_name"),
             )),
+            // Clicks on the same socket shortly after each other are for one Trading Post.
+            79 if repeats_socket(actions, a) => continue,
+            79 => ("build", "TradingPost".to_string()),
+            71 => ("livestock", format!("sell livestock for {}", get_detail_str(&a.details, "resource_name"))),
             _ => continue,
         };
         let repeat = matches!(a.command_id, 1 | 2) && action != "train"
@@ -108,6 +112,51 @@ fn shipments(player_actions: &[&GameAction]) -> Vec<ShipmentEntry> {
     sent.into_iter().map(|(_, s)| s).collect()
 }
 
+/// Whether the same player ordered a Trading Post on the same socket just before.
+fn repeats_socket(actions: &[GameAction], order: &GameAction) -> bool {
+    let end = actions.partition_point(|a| a.time <= order.time);
+    actions[..end].iter().rev().take_while(|a| order.time - a.time < REPEAT_CLICK_MS)
+        .skip_while(|a| !std::ptr::eq(*a, order)).skip(1)
+        .any(|a| a.command_id == 79 && a.player_slot_id == order.player_slot_id && a.selected_ids == order.selected_ids)
+}
+
+/// An order about resources that is neither training, building, research, shipment nor trade.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OtherOrder {
+    pub time: u32,
+    /// The command.
+    pub order: String,
+    /// The resource, for a trade route the one its Trading Posts will receive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount: Option<i64>,
+}
+
+fn other_orders(player_actions: &[&GameAction]) -> Vec<OtherOrder> {
+    let mut list: Vec<OtherOrder> = Vec::new();
+    for a in player_actions.iter().filter(|a| matches!(a.command_id, 19 | 48 | 57 | 64 | 80)) {
+        let text = |key: &str| a.details.get(key).and_then(|v| v.as_str()).map(String::from);
+        let order = OtherOrder {
+            time: a.time,
+            order: a.command_name.to_string(),
+            resource: text("resource_name").or_else(|| text("crate_proto_name")),
+            amount: a.details.get("amount").and_then(|v| v.as_f64()).map(|v| v.round() as i64),
+        };
+        // A trade route sends one command per selected Trading Post.
+        let repeat = a.command_id == 57 && list.iter().rev().any(|o| o.order == order.order && o.resource == order.resource && a.time - o.time < REPEAT_CLICK_MS);
+        if !repeat { list.push(order); }
+    }
+    list
+}
+
+/// One animal sold.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LivestockSale {
+    pub time: u32,
+    pub resource: String,
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct PlayerSummary {
     pub total_actions: usize,
@@ -118,6 +167,8 @@ pub struct PlayerSummary {
     pub built: HashMap<String, u32>,
     pub shipments: Vec<ShipmentEntry>,
     pub market_trades: Vec<HashMap<String, serde_json::Value>>,
+    pub livestock_sales: Vec<LivestockSale>,
+    pub other_orders: Vec<OtherOrder>,
 }
 
 pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seconds: f64) -> PlayerSummary {
@@ -231,6 +282,9 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
         built: build_counts,
         shipments: shipments(&pa),
         market_trades,
+        other_orders: other_orders(&pa),
+        livestock_sales: pa.iter().filter(|a| a.command_id == 71)
+            .map(|a| LivestockSale { time: a.time, resource: get_detail_str(&a.details, "resource_name") }).collect(),
     }
 }
 

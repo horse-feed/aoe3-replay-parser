@@ -224,6 +224,9 @@ are here too, with sender 0, in the language of the recording player.
 
 A **map flare** is a message as well: its text is x, y, z and a fourth number that was always 0, as in `245.535873 -2.227120 194.351563 0`.
 
+Messages with time 0 can be left over from the match the recorder played before: they may name players who are not in this one.
+Skip them when looking for events such as age-ups.
+
 ### 4.5 Orders are not results
 
 A command records that an order was given, not that it worked. Of 2,789 research orders by people, 767 repeat an earlier one. Shipments, age-ups and finished improvements can be confirmed from

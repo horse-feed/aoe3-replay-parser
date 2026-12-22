@@ -146,7 +146,8 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
 
     // Age-ups
     let age_re_patterns = [
-        "Politician", "YPWonder", "Age2", "Age3", "Age4", "Age5",
+        // The families that techtreey.xml flags as AgeUpgrade
+        "Politician", "DEPolitician", "YPWonder", "Tribal", "Age2", "Age3", "Age4", "Age5",
         "ypAge", "DEAge", "NatCouncil", "Revolution",
     ];
     let age_names: HashMap<char, &str> = [
@@ -159,7 +160,9 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
     for r in &researches {
         let name = r.get("tech_name").and_then(|v| v.as_str()).unwrap_or("");
         let matches = age_re_patterns.iter().any(|pat| name.starts_with(pat))
-            || name.contains("Revolution");
+            || name.contains("Revolution")
+            // African alliances: DEAllegianceHausa3 is an age-up, DEAllegianceHausaArewa is not.
+            || (name.starts_with("DEAllegiance") && !name.contains("Unlock") && name.ends_with(['2', '3', '4', '5']));
         if matches {
             let time_val = r.get("time").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
             let key = (time_val, name.to_string());
@@ -176,6 +179,7 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
                 };
                 let mut entry = HashMap::new();
                 entry.insert("age".into(), serde_json::json!(label));
+                entry.insert("tech_name".into(), serde_json::json!(name));
                 entry.insert("time".into(), r.get("time").cloned().unwrap_or(serde_json::json!(0)));
                 entry.insert("time_str".into(), r.get("time_str").cloned().unwrap_or(serde_json::json!("")));
                 age_ups.push(entry);

@@ -58,10 +58,24 @@ pub extern "C" fn summary() {
                 "actions_per_minute": minutes,
             })
         }).collect();
+        // Orders with a place, for the animated map: [time, slot, x, z, kind],
+        // where kind is 0 a move, 1 an attack-move, 2 a building placed.
+        let orders: Vec<_> = r.actions.iter().filter_map(|a| {
+            let place = |key: &str| a.details.get(key).and_then(|v| v.as_f64()).filter(|&v| v >= 0.0);
+            let kind = match a.command_id {
+                0 if a.details.contains_key("sets_gather_point") => return None,
+                0 => a.details.contains_key("attack_move") as u32,
+                3 => 2,
+                67 => 1,
+                _ => return None,
+            };
+            Some(json!([a.time, a.player_slot_id, place("x")?, place("z")?, kind]))
+        }).collect();
         let start = &r.starting_state;
         s.result = json!({
             "build": r.build_number, "settings": r.settings, "duration_seconds": r.duration_seconds,
             "resumed_at_ms": r.resumed_at_ms, "warnings": r.warnings, "players": players, "chat": r.chat,
+            "orders": orders,
             "winner": analysis::detect_winner(&r.players, &r.resigns),
             "map": {
                 "size_x": start.size_x, "size_z": start.size_z, "terrain": start.terrain, "objects": start.objects,

@@ -17,6 +17,7 @@ pub mod team;
 pub mod chat;
 pub mod command;
 pub mod name_table;
+pub mod game_files;
 pub mod lookup;
 pub mod analysis;
 pub mod shipment;
@@ -38,6 +39,12 @@ pub fn parse_replay(path: impl AsRef<std::path::Path>) -> Result<ReplayData> {
 pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     let data = decompress::decompress(file)?;
     let mut result = ReplayData::default();
+    let expected = file.get(4..8).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap())) as usize;
+    if data.len() < expected {
+        result.warnings.push(format!(
+            "the file is incomplete: {:.0}% of the recording is there, so the end of the game is missing", 100.0 * data.len() as f64 / expected as f64
+        ));
+    }
 
     let (_, fmt_version) = header::read_format_version(&data)?;
     result.rec_format_version = fmt_version;
@@ -66,6 +73,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
                 civ_name: CIV_MAP.get(&bp.civ_id)
                     .map(|s| s.to_string())
                     .unwrap_or_else(|| format!("Unknown ({})", bp.civ_id)),
+                is_ai: bp.player_type == 1,
                 team_id: -1,
                 ..Default::default()
             };
@@ -99,7 +107,11 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
 
     // Command stream
     let build: u32 = result.build_number.parse().unwrap_or(0);
-    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, dropped_frames) = command::parse_commands(&data, build)?;
+    let files = game_files::GameFiles::read(&data);
+    if !files.complete() {
+        result.warnings.push("the game's data files were not all found in the replay: names of cards and abilities may be missing".into());
+    }
+    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, dropped_frames) = command::parse_commands(&data, build, &files)?;
     if dropped_frames > 0 {
         result.warnings.push(format!(
             "{dropped_frames} frames could not be read to the end, so commands may be missing"
@@ -107,12 +119,11 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     }
     if build > NEWEST_KNOWN_BUILD {
         result.warnings.push(format!(
-            "game build {build} is newer than the newest one checked ({NEWEST_KNOWN_BUILD}): ability, shipment card \
-             and native civ names may be wrong"
+            "game build {build} is newer than the newest one checked ({NEWEST_KNOWN_BUILD}): commands may be missing or wrong"
         ));
     } else if !VERIFIED_BUILDS.contains(&build) {
         result.warnings.push(format!(
-            "game build {build} has not been checked: some ability and shipment card names may be missing or wrong"
+            "game build {build} has not been checked: commands may be missing or wrong"
         ));
     }
     result.chat.extend(cmd_chat);
@@ -138,8 +149,9 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     }
     let names: Vec<_> = result.players.iter().map(|p| (p.slot_id, p.name.clone())).collect();
     checksum::mark_collected(&mut result.starting_state.treasures, &result.object_checksums, &result.actions, &result.chat, &names);
+    result.settings.map_file = map_state::map_name(&data).unwrap_or_default();
     if result.settings.map_name.is_empty() {
-        result.settings.map_name = map_state::map_name(&data).unwrap_or_default();
+        result.settings.map_name = result.settings.map_file.clone();
     }
     result.resumed_at_ms = data.get(4..8).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()));
 
@@ -172,10 +184,22 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
                 .map(|tid| merged_tech.get(tid).cloned().unwrap_or_else(|| format!("tech_{}", tid)))
                 .collect();
         }
+        // The cards of an Italian Basilica are stored like a deck, after those of the Italian.
+        player.decks.retain(|d| !d.card_names.first().is_some_and(|n| n.starts_with("DEBasilicaShip")));
     }
 
     map_state::find_decks_in_play(&mut result.starting_state.players, &result.players);
-    shipment::resolve_shipment_cards(build, &result.players, &result.starting_state.players, &merged_tech, &mut result.actions);
+    shipment::resolve_shipment_cards(&files, &result.players, &result.starting_state.players, &merged_tech, &mut result.actions);
+    for a in result.actions.iter_mut().filter(|a| a.command_id == 1) {
+        let Some(tech) = a.details.get("tech_name").and_then(|v| v.as_str()).and_then(|n| files.technology(n)) else { continue };
+        if !tech.ages.is_empty() {
+            a.details.insert("reaches_ages".into(), tech.ages.clone().into());
+        }
+        if let Some(nation) = tech.nation.as_ref().filter(|n| *n != "-") {
+            a.details.insert("revolution".into(), nation.clone().into());
+        }
+    }
+    result.files = files;
 
     // Mark resigned players
     for resign in &result.resigns {
@@ -253,18 +277,18 @@ fn populate_settings(s: &mut GameSettings, fields: &HashMap<String, serde_json::
     s.map_crc = get_u32(fields, "gamefilecrc");
     s.num_players = get_u32(fields, "gamenumplayers");
     s.difficulty_id = get_u32(fields, "gamedifficulty");
-    s.difficulty = DIFFICULTY_MAP.get(&s.difficulty_id)
+    s.difficulty = if !fields.contains_key("gamedifficulty") { String::new() } else { DIFFICULTY_MAP.get(&s.difficulty_id)
         .map(|s| s.to_string())
-        .unwrap_or_else(|| format!("Unknown ({})", s.difficulty_id));
+        .unwrap_or_else(|| format!("Unknown ({})", s.difficulty_id)) };
     s.game_speed_id = get_u32(fields, "gamespeed");
     if s.game_speed_id == 0 && !fields.contains_key("gamespeed") { s.game_speed_id = 1; }
-    s.game_speed = GAME_SPEED_MAP.get(&s.game_speed_id)
+    s.game_speed = if !fields.contains_key("gamespeed") { String::new() } else { GAME_SPEED_MAP.get(&s.game_speed_id)
         .map(|s| s.to_string())
-        .unwrap_or_else(|| format!("Unknown ({})", s.game_speed_id));
+        .unwrap_or_else(|| format!("Unknown ({})", s.game_speed_id)) };
     s.starting_age_id = get_u32(fields, "gamestartingage");
-    s.starting_age = AGE_MAP.get(&s.starting_age_id)
+    s.starting_age = if !fields.contains_key("gamestartingage") { String::new() } else { AGE_MAP.get(&s.starting_age_id)
         .map(|s| s.to_string())
-        .unwrap_or_else(|| format!("Unknown ({})", s.starting_age_id));
+        .unwrap_or_else(|| format!("Unknown ({})", s.starting_age_id)) };
     s.ending_age_id = {
         let v = get_u32(fields, "gameendingage");
         if v == 0 && !fields.contains_key("gameendingage") { 4 } else { v }
@@ -305,6 +329,7 @@ fn populate_players(players: &mut Vec<Player>, fields: &HashMap<String, serde_js
             team_name: String::new(),
             explorer_name: get_str(fields, &format!("{}explorername", p)),
             explorer_skin_id: get_u32(fields, &format!("{}explorerskinid", p)),
+            is_ai: !get_str(fields, &format!("{}aipersonality", p)).is_empty(),
             ai_personality: get_str(fields, &format!("{}aipersonality", p)),
             avatar_id: get_str(fields, &format!("{}avatarid", p)),
             handicap: get_u32(fields, &format!("{}handicap", p)),

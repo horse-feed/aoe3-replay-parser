@@ -554,7 +554,7 @@ Send resources to another player.
 | 16 | u8 | `flag` | 1 on the first resource of one send, 0 on the others |
 
 - One command per resource. Three resources sent with one click gave three commands at the same time, with flags 1, 0, 0.
-- The tax was 20% in the Discovery Age and 14% after three age-ups: each age takes off 2 points (`tributePenalty` in `techtreey.xml`).
+- The tax was 20% in the Exploration Age and 14% after three age-ups: each age takes off 2 points (`tributePenalty` in `techtreey.xml`).
 
 ### Cmd 23 — `wall_to_gate_transform` — CONFIRMED
 
@@ -1138,7 +1138,7 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 |---|---|
 | `resource` | 0 coin, 1 wood, 2 food |
 | `shipment_type` | 0 economic, 1 military, 2 both |
-| `age` | 0 Discovery Age, 1 Commerce Age, 2 Fortress Age, 3 Industrial Age, 4 Imperial Age, 5 Post-Imperial Age |
+| `age` | 0 Exploration Age, 1 Commerce Age, 2 Fortress Age, 3 Industrial Age, 4 Imperial Age, 5 Post-Imperial Age |
 | `difficulty` | 0 Easy, 1 Standard, 2 Moderate, 3 Hard, 4 Hardest, 5 Extreme |
 | `game_speed` | 0 Slow, 1 Normal, 2 Fast |
 

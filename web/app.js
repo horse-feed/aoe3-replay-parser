@@ -48,7 +48,7 @@ const clock = (ms) => {
   const s = Math.floor(ms / 1000), pad = (n) => String(n).padStart(2, '0');
   return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`;
 };
-const hue = (player) => ((player.slot_id - 1) % 8 + 8) % 8 + 1;
+const hue = (player) => player.hue ?? ((player.slot_id - 1) % 8 + 8) % 8 + 1;
 const paint = (player) => `--bright:var(--p${hue(player)})`;
 const plain = (text) => String(text ?? '').replace(/<[^<>]*>/g, '');
 const title = (player) => plain(player.name) || `Player ${player.slot_id}`;
@@ -116,10 +116,14 @@ function agesReached(r, player) {
   const others = r.players.map(named), number = new RegExp(`^\\p{L}+ ${player.slot_id}$`, 'u'), numbered = (who) => who && number.test(who) && !others.includes(who);
   for (const m of r.said) {
     const text = m.text.replaceAll('\u00a0', ' ').trim();
-    const age = lookup.ages.findIndex((forms) => forms.some((form) => form.replace('%s', () => name) === text || numbered(inside(text, form.split('%s'))))) + 1;
+    const says = (named) => lookup.ages.findIndex((forms) => forms.some(named)) + 1, order = (p, reached) => p.summary.age_ups.filter((o) => o.time <= m.time && o.ages.includes(reached + 1)).at(-1);
+    let age = says((form) => form.replace('%s', () => name) === text || numbered(inside(text, form.split('%s'))));
+    if (!age) { // Some names cannot be printed. Then the message is about the only player who had ordered that age.
+      const nameless = says((form) => form.replace('%s', '').trim() === text), able = r.players.filter((p) => order(p, nameless));
+      if (nameless && able.length === 1 && able[0] === player) age = nameless;
+    }
     if (!age || ages.some((a) => a.age === age)) continue;
-    const since = ages.at(-1)?.time ?? 0;
-    ages.push({ age, time: m.time, order: player.summary.age_ups.filter((o) => o.time <= m.time && o.time >= since).at(-1) });
+    ages.push({ age, time: m.time, order: order(player, age) });
   }
   return ages;
 }
@@ -159,7 +163,11 @@ function confirm(r, player, researches, shipments) {
   // The message is right where it names another card than the deck gave for an order exactly 40 s before.
   for (const [time, sent] of rest) {
     const fit = open.filter((o) => !o.done && exact(o, time));
-    if (fit.length === 1 && sent.length === 1) Object.assign(fit[0], { done: time, text: english('techs', sent[0]) }, cardOf(player, sent[0]).length ? { card: sent[0] } : {});
+    if (fit.length !== 1) continue;
+    // Several civilizations can have a card of this name: take the one from this player's decks.
+    const own = sent.filter((c) => c.toLowerCase() in player.card_facts), names = new Set((own.length ? own : sent).map((c) => english('techs', c)));
+    if (names.has(fit[0].text)) fit[0].done = time;
+    else if (names.size === 1) Object.assign(fit[0], { done: time, text: [...names][0], card: (own[0] ?? sent[0]) });
   }
 }
 
@@ -173,13 +181,13 @@ function contents(t) {
   const known = lookup.map.treasures?.[t.name];
   if (t.resource) return resources(t).map(([name, amount]) => `+${Math.round(amount)} ${name === 'xp' ? 'XP' : name}`).join(' ');
   if (known?.units?.length) {
-    const count = Math.max(1, known.units.length > 1 ? 1 : Math.round(t.amount)), list = [...new Set(known.units)].map((u) => english('units', u)).join(', ');
-    return `+${count} ${list}`;
+    const count = (unit) => (known.units.length > 1 ? known.units.filter((u) => u === unit).length : Math.max(1, Math.round(t.amount)));
+    return [...new Set(known.units)].map((u) => `+${count(u)} ${english('units', u)}`).join(', ');
   }
   const more = `+${Math.round((t.amount - 1) * 100)}%`;
   if (t.reward === 'hitpoints') return `${more} ${t.name === 'ypBuildingHP' ? 'building' : 'explorer'} hitpoints`;
   if (t.reward === 'speed') return `${more} explorer speed`;
-  return known?.text ?? (/TradingPost1$|Capturable2$/.test(t.name) ? 'Trading Post' : 'Upgrade');
+  return known?.text ?? (/TradingPost|Capturable/.test(t.name) ? 'Trading Post' : 'Upgrade');
 }
 
 /** The same with the game's picture of the resource. */
@@ -220,6 +228,8 @@ function prepare(r) {
   r.end = r.duration_seconds * 1000;
   r.confirms = !!lookup.messages;
   rescues(r);
+  const colors = r.players.map((p) => p.color);
+  if (new Set(colors).size === colors.length && colors.every((c) => c >= 1 && c <= 8)) for (const p of r.players) p.hue = p.color;
   r.players.sort((a, b) => a.team_id - b.team_id || a.slot_id - b.slot_id);
   const first = Math.min(Math.max(r.settings.starting_age_id ?? 0, 0), 4);
   for (const p of r.players) {
@@ -234,6 +244,7 @@ function prepare(r) {
       return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled };
     });
     const isAge = new Set(s.age_ups.map((a) => a.tech_name));
+    p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
     const techs = new Map();
     for (const o of s.researches) {
       if (isAge.has(o.tech_name)) continue;
@@ -241,8 +252,8 @@ function prepare(r) {
       if (known) known.orders += 1; else techs.set(o.tech_name, { time: o.time, name: o.tech_name, text: english('techs', o.tech_name), orders: 1 });
     }
     p.techs = [...techs.values()];
-    confirm(r, p, p.techs, p.cards);
-    p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
+    // A revolution that leads to no age has its own message, as research has.
+    confirm(r, p, [...p.techs, ...p.ageOrders.filter((o) => !o.done)], p.cards);
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
     p.trades.push(...s.livestock_sales.map((o) => ({ time: o.time, text: `Sell livestock for ${o.resource}`, livestock: true })));
     p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o) ?? o.order, count: 1 }));
@@ -271,10 +282,10 @@ function events(r) {
       if (o.count && last?.kind === o.kind && last.text === o.text && last.placed === o.placed && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
     for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
-      : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : 'Order only' });
+      : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
-  for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', '), basis: '' });
+  for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: `Until ${clock(f.end)}: ${f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', ')}`, basis: '' });
   for (const m of r.said) {
     const text = spaced(m.text), t = lookup.messages;
     const personal = /^Your? /.test(text) || (t && (inside(text, t.done) || inside(text, t.shipped) || t.cards[text])), id = `${m.time}|${m.text}|${personal ? m.to_id : ''}`;
@@ -299,6 +310,8 @@ function facts(r) {
   const list = [], fact = (name, value) => { if (value || value === 0) list.push([name, String(value)]); };
   const teams = new Map();
   for (const p of r.players) teams.set(p.team_id, (teams.get(p.team_id) ?? 0) + 1);
+  const winners = r.players.filter((p) => won(r, p));
+  list.push([winners.length > 1 ? 'Winners' : 'Winner', winners.length ? el('span', { className: 'winner' }, ...winners.map(label)) : 'Not recorded']);
   fact('Map', map);
   fact('Format', teams.size > 1 ? [...teams.values()].join('v') : `${r.players.length} players`);
   fact('Length', clock(r.end));
@@ -325,7 +338,7 @@ function players(r) {
     ['Commands/min', r.confirms ? 'n' : 'n edge'], ['Without control groups', 'n'], ['Units lost', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
-    p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], result(r, p),
+    p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], won(r, p) ? el('span', { className: 'won' }, 'Won') : result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
     ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.confirms ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'], [r.lost[p.slot_id] ? `≥ ${r.lost[p.slot_id]}` : '–', 'n'],
   ]));
@@ -427,7 +440,7 @@ function charts(r) {
 const COMMANDS = {
   move: 'Move or target', control_group: 'Control group', train: 'Train or ship', train_build: 'Place building', research: 'Research', set_gather_point: 'Set gather point',
   ai_chat: 'AI chat or request to an AI', pay_foundation: 'Pay for foundation', toggle_garrison_mode: 'Garrison mode on or off', lombard_deposit: 'Lombard deposit', trade_monopoly: 'Start Trade Monopoly',
-  set_stance: 'Set stance', market_trade: 'Market trade', cancel: 'Cancel or eject', production_queue: 'Production queue', ability: 'Use ability', garrison: 'Garrison', delete: 'Delete', stop: 'Stop',
+  set_stance: 'Set stance', market_trade: 'Market trade', cancel: 'Cancel or eject', production_queue: 'Production queue', ability: 'Use ability', garrison: 'Garrison', delete: 'Delete', stop: 'Stop', build_tp_socket: 'Build Trading Post at a site', chaos_ability_tokens: 'Chaos ability', triggered_spawn: 'Deploy unit',
 };
 
 function commandTable(r) {
@@ -441,8 +454,11 @@ const overview = (r) => [facts(r), players(r), timeline(r), fights(r), ...charts
 
 // ---- build orders -----------------------------------------------------------
 
-/** [image, age, amount, limit] of a card for this player's civilization. */
-const cardOf = (p, card) => lookup.cards.civs[p.civ]?.[card.toLowerCase()] ?? lookup.cards.cards[card.toLowerCase()] ?? [];
+/** [image address, age, amount, limit] of a card. The numbers are those of the build the game was played on. */
+function cardOf(p, card) {
+  const key = card.toLowerCase(), [image] = lookup.cards.civs[p.civ]?.[key] ?? lookup.cards.cards[key] ?? [], small = lookup.icons.techs?.[card], facts = p.card_facts[key];
+  return [image ? `cards/${image}.webp` : small ? `icons/${small}.webp` : '', facts?.age, facts?.amount, facts?.limit];
+}
 
 /** A player's decks as the home city shows them: by age, with the real card art. The deck of this game comes first, with the orders on it. */
 function decks(p) {
@@ -451,7 +467,7 @@ function decks(p) {
     const [image, age, amount, limit] = cardOf(p, card), text = english('techs', card);
     const orders = used ? sent.filter((c) => c.card === card) : [], times = orders.map((c) => clock(c.time)).join(', '), place = sequence.indexOf(card) + 1;
     const node = el('div', { className: used && !orders.length ? 'tile unsent' : 'tile', tabIndex: 0, role: 'img', ariaLabel: used ? `${text}, ${times ? `card ${place}, ordered ${times}` : 'not ordered'}` : text },
-      el('div', { className: 'art' }, image ? el('img', { src: `cards/${image}.webp`, alt: '', loading: 'lazy', width: 56, height: 56 }) : el('span', {}, text), amount ? el('b', {}, String(amount)) : null, limit === -1 ? el('i', {}, '∞') : limit > 1 ? el('i', {}, `${limit}×`) : null,
+      el('div', { className: 'art' }, image ? el('img', { src: image, alt: '', loading: 'lazy', width: 56, height: 56 }) : el('span', {}, text), amount ? el('b', {}, String(amount)) : null, limit === -1 ? el('i', {}, '∞') : limit > 1 ? el('i', {}, `${limit}×`) : null,
         orders.length ? el('em', {}, String(place)) : null),
       orders.length ? el('span', {}, clock(orders[0].time) + (orders.length > 1 ? ` +${orders.length - 1}` : '')) : null);
     return { age, node: withTip(node, text, limit === -1 ? 'Can be sent without limit' : limit > 1 ? `Can be sent ${limit} times` : null, used ? (times ? `Card ${place}, ordered ${times}` : 'Not ordered') : null, ...orders.filter((c) => c.done).map((c) => `Arrived ${clock(c.done)}`)) };
@@ -464,7 +480,7 @@ function decks(p) {
     const others = own ? sequence.filter((c) => !known.has(c)).map((c) => tile(c, true)) : [];
     note.textContent = !d ? (menu ? '' : 'Deck') : own ? `${cards.length - cards.filter((c) => c.node.classList.contains('unsent')).length} of ${cards.length} cards ordered` : `${cards.length} cards${used ? ', not used in this game' : ''}`;
     holder.replaceChildren(...[d ? null : el('p', { className: 'muted' }, 'This replay does not show which deck was used. That is always so for AI players.'),
-      ...AGES.map((name, age) => line(name, cards.filter((c) => c.age === age))), line('?', cards.filter((c) => c.age == null)), line(d ? 'Other' : 'Sent', others)].filter(Boolean));
+      ...AGES.map((name, age) => line(name, cards.filter((c) => c.age === age))), line('?', cards.filter((c) => c.age == null)), line(d ? 'Added' : 'Sent', others)].filter(Boolean));
   };
   const options = used ? list : [null, ...list];
   const menu = options.length > 1 ? el('select', { ariaLabel: `Decks of ${title(p)}`, onchange: (e) => show(options[e.target.value]) },
@@ -477,7 +493,7 @@ function decks(p) {
 function icon(p, o) {
   if (o.kind === 'Treasure') return el('img', { src: 'gui/treasure.webp', alt: '', width: 26, height: 26 });
   const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' ? 'units' : 'techs']?.[o.name];
-  return card || small ? el('img', { src: card ? `cards/${card}.webp` : `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
+  return card || small ? el('img', { src: card || `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
 /** What a player already had when a saved game was resumed. */
@@ -509,8 +525,8 @@ function buildOrders(r) {
   };
   const order = (p, o) => el('div', { className: `line${o.kind === 'Age-up' ? ' agerow' : ''}` }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
     el('span', {}, name(o), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
-      o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, o.done ? el('span', { className: 'finish' }, `${o.kind === 'Shipment' ? 'arrived' : 'done'} ${clock(o.done)}`) : null,
-      o.contested ? el('span', { className: 'muted' }, ', contested') : null,
+      o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, ' ', o.done ? el('span', { className: 'finish' }, `${o.kind === 'Shipment' ? 'arrived' : 'done'} ${clock(o.done)}`) : null,
+      o.contested ? el('span', { className: 'muted' }, ', contested') : null, ' ',
       o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
@@ -549,7 +565,7 @@ function buildOrders(r) {
 // ---- map --------------------------------------------------------------------
 
 function mapView(r) {
-  const { size_x: sx, size_z: sz, terrain: t, objects, treasures, trade_routes: routes } = r.map;
+  const { size_x: sx, size_z: sz, terrain: t, treasures, trade_routes: routes } = r.map, objects = r.map.objects.filter((o) => !/^proto_/.test(o.name));
   if (!sx || !sz || !objects.length) return [panel('Map', '', body('This replay has no readable map.'))];
   const css = getComputedStyle(document.documentElement), ink = (name) => css.getPropertyValue(`--${name}`).trim();
   const N = 1240, big = Math.max(sx, sz), unit = big / 480;
@@ -666,7 +682,7 @@ function mapView(r) {
   const [canvas, g] = layer();
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Map with the orders of each player at the chosen time');
-  const shade = new Map(r.players.map((p) => [p.slot_id, ink(`p${hue(p)}`)])), who = new Map(r.players.map((p) => [p.slot_id, p.name]));
+  const shade = new Map(r.players.map((p) => [p.slot_id, ink(`p${hue(p)}`)])), who = new Map(r.players.map((p) => [p.slot_id, title(p)]));
   const orders = r.orders.filter((o) => shade.has(o[1]));
   const built = [];
   for (const o of orders) if (o[4] === 2) {
@@ -737,7 +753,7 @@ function mapView(r) {
       if (now < f.start || now > f.end + FADE) continue;
       upright(g, f.x, f.z, () => {
         g.beginPath(); g.arc(0, 0, 26, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); g.strokeStyle = '#b3261e'; g.lineWidth = 2; g.stroke();
-        const lines = f.sides.filter((s) => s.lost).map((s) => [`≥ ${s.lost} lost`, shade.get(s.slot_id)]);
+        const lines = f.sides.filter((s) => s.lost && now >= f.end).map((s) => [`≥ ${s.lost} lost`, shade.get(s.slot_id)]);
         g.font = '600 9px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
         lines.forEach(([text, color], i) => { const y = -30 - 11 * (lines.length - 1 - i); g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeText(text, 0, y); g.fillStyle = color; g.fillText(text, 0, y); });
       });
@@ -839,6 +855,7 @@ function report(parsed, file) {
   const tabs = views.map(([name, make]) => {
     const tab = el('button', { role: 'tab' }, name);
     tab.onclick = () => {
+      untip();
       for (const other of tabs) { other.setAttribute('aria-selected', other === tab); other.tabIndex = other === tab ? 0 : -1; }
       page.setAttribute('aria-label', name);
       page.replaceChildren(...make(r, file));
@@ -878,7 +895,8 @@ async function read(file) {
     status.textContent = '';
   } catch (e) {
     console.error(e);
-    status.textContent = `Could not read ${file.name}. Is it an Age of Empires III: Definitive Edition replay? (${e.message})`;
+    scrollTo(0, 0);
+    status.textContent = `Could not read ${file.name}. Is it an Age of Empires III: Definitive Edition replay?`;
   }
 }
 
@@ -897,6 +915,7 @@ $('sample').onclick = async () => {
 };
 $('file').onchange = (e) => { if (e.target.files[0]) read(e.target.files[0]); e.target.value = ''; };
 addEventListener('scroll', untip);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') untip(); });
 addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('over'); });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('over'); });
 addEventListener('drop', (e) => {

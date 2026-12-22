@@ -2,7 +2,7 @@ use phf::phf_map;
 
 pub static CIV_MAP: phf::Map<u32, &'static str> = phf_map! {
     1u32 => "Spanish", 2u32 => "British", 3u32 => "French", 4u32 => "Portuguese", 5u32 => "Dutch",
-    6u32 => "Russians", 7u32 => "Germans", 8u32 => "Ottoman",
+    6u32 => "Russians", 7u32 => "Germans", 8u32 => "Ottomans",
     15u32 => "Haudenosaunee", 16u32 => "Lakota", 17u32 => "Aztecs",
     19u32 => "Japanese", 20u32 => "Chinese", 21u32 => "Indians",
     27u32 => "Inca", 28u32 => "Swedes",
@@ -15,7 +15,7 @@ pub static GAME_SPEED_MAP: phf::Map<u32, &'static str> = phf_map! {
 };
 
 pub static AGE_MAP: phf::Map<u32, &'static str> = phf_map! {
-    0u32 => "Discovery Age", 1u32 => "Commerce Age", 2u32 => "Fortress Age",
+    0u32 => "Exploration Age", 1u32 => "Commerce Age", 2u32 => "Fortress Age",
     3u32 => "Industrial Age", 4u32 => "Imperial Age", 5u32 => "Post-Imperial Age",
 };
 

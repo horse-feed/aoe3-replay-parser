@@ -4,7 +4,8 @@
   --side: max(24px, (100% - 1240px) / 2);
   --ink: #1b2430; --muted: #596475; --line: #d8dde4; --soft: #f4f6f8; --accent: #1f4e8c; --ok: #1d6b3c; --unsure: #8a5a00;
   --land: #d9d3b8; --water: #6f9fbe; --tree: #3f6135;
-  --p1: #2468b4; --p2: #cc4e12; --p3: #0c8a70; --p4: #a97400; --p5: #bf4a80; --p6: #3e7d1e; --p7: #6a4fc0; --p8: #b3262a;
+  /* The game's eight player colors, dark enough for text on white. */
+  --p1: #2c55c8; --p2: #c42828; --p3: #9a7d00; --p4: #7d2fc4; --p5: #23822f; --p6: #c25e00; --p7: #0b7f95; --p8: #bd3fae;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -125,15 +126,17 @@ summary { padding: 14px 20px; cursor: pointer; color: var(--muted); }
 .line img { display: block; border-radius: 4px; }
 .gain { white-space: nowrap; }
 .gain img { display: inline-block; height: 20px; width: auto; margin-left: 4px; border-radius: 0; vertical-align: -5px; }
-.finish { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.finish { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .doubt { text-decoration: underline dotted #aeb7c3 1.5px; text-underline-offset: 4px; cursor: help; }
-.kind { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.kind { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
 .reached { margin: 4px -10px; padding: 0 10px; border-radius: 4px; background: #e8f3ec; color: var(--ok); }
 .deckrow { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; padding: 10px 0; }
 .deckrow > div { display: flex; flex-wrap: wrap; gap: 10px; }
 .tile { width: 56px; text-align: center; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .tile > span { white-space: nowrap; }
 .art { position: relative; width: 56px; height: 56px; overflow: hidden; border-radius: 4px; background: #e4e8ed; font-size: 10px; line-height: 12px; }
+.winner { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 16px; font-weight: 700; }
+.won { padding: 3px 10px; border-radius: 4px; background: var(--ok); color: #fff; font-weight: 600; }
 .unsent:not(:hover, :focus-visible) .art { opacity: .5; }
 .art img { display: block; }
 .art b, .art i, .art em { position: absolute; left: 4px; padding: 0 3px; border-radius: 3px; background: rgb(0 0 0 / .8); color: #fff; font: 700 12px/15px system-ui, "Segoe UI", sans-serif; }

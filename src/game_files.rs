@@ -1,0 +1,277 @@
+//! Reads the game's own data files, which every replay contains.
+//!
+//! They are the files of the build the game was played on, so names and card positions that
+//! change between builds come from here. Each is a binary XML document ("XMB"): "X1", u32
+//! length, "XR", u32 4, u32 8, then the element names, the attribute names and the root node.
+
+use std::collections::HashMap;
+
+type Text<'a> = &'a [u8];
+
+struct Node<'a> {
+    name: u32,
+    text: Text<'a>,
+    attributes: Vec<(u32, Text<'a>)>,
+    children: Vec<Node<'a>>,
+}
+
+struct Document<'a> {
+    elements: Vec<String>,
+    attributes: Vec<String>,
+    root: Node<'a>,
+}
+
+fn decode(text: Text) -> String {
+    char::decode_utf16(text.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]))).map(|c| c.unwrap_or('\u{fffd}')).collect()
+}
+
+struct Cursor<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Cursor<'a> {
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let bytes = self.data.get(self.pos..self.pos.checked_add(n)?)?;
+        self.pos += n;
+        Some(bytes)
+    }
+
+    fn number(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn text(&mut self) -> Option<Text<'a>> {
+        let characters = self.number()? as usize;
+        self.take(characters.checked_mul(2)?)
+    }
+
+    fn names(&mut self) -> Option<Vec<String>> {
+        (0..self.number()?).map(|_| self.text().map(decode)).collect()
+    }
+
+    fn node(&mut self, depth: usize) -> Option<Node<'a>> {
+        if depth > 64 || self.take(2)? != b"XN" {
+            return None;
+        }
+        self.take(4)?; // length
+        let (text, name) = (self.text()?, self.number()?);
+        self.take(4)?; // line in the original file
+        let attributes = (0..self.number()?).map(|_| Some((self.number()?, self.text()?))).collect::<Option<_>>()?;
+        let children = (0..self.number()?).map(|_| self.node(depth + 1)).collect::<Option<_>>()?;
+        Some(Node { name, text, attributes, children })
+    }
+}
+
+impl<'a> Document<'a> {
+    fn read(data: &'a [u8]) -> Option<Self> {
+        let mut c = Cursor { data, pos: 16 };
+        Some(Document { elements: c.names()?, attributes: c.names()?, root: c.node(0)? })
+    }
+
+    fn name(&self, node: &Node) -> &str {
+        self.elements.get(node.name as usize).map_or("", |s| s)
+    }
+
+    fn children<'n>(&'n self, node: &'n Node<'a>, name: &'n str) -> impl Iterator<Item = &'n Node<'a>> {
+        node.children.iter().filter(move |n| self.name(n).eq_ignore_ascii_case(name))
+    }
+
+    fn text(&self, node: &Node<'a>, child: &str) -> Option<String> {
+        self.children(node, child).next().map(|n| decode(n.text).trim().to_string())
+    }
+
+    fn attribute(&self, node: &Node, name: &str) -> Option<String> {
+        node.attributes.iter().find(|(key, _)| self.attributes.get(*key as usize).is_some_and(|a| a.eq_ignore_ascii_case(name))).map(|(_, v)| decode(v))
+    }
+
+    /// Every node of this name, at any depth.
+    fn all<'n>(&'n self, node: &'n Node<'a>, name: &str, found: &mut Vec<&'n Node<'a>>) {
+        if self.name(node).eq_ignore_ascii_case(name) {
+            found.push(node);
+        }
+        node.children.iter().for_each(|n| self.all(n, name, found));
+    }
+}
+
+/// A card of a home city.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Card {
+    /// Place in the order that shipment commands count in: by age, then as in the file.
+    #[serde(skip)]
+    pub rank: u32,
+    /// 0 to 4.
+    pub age: u32,
+    /// The number on the card, else 0.
+    pub amount: u32,
+    /// How often it can be sent, -1 without limit.
+    pub limit: i32,
+}
+
+#[derive(Debug, Clone, Default)]
+struct HomeCity {
+    /// By name in lower case.
+    cards: HashMap<String, Card>,
+    /// (nation, or "" for all others; cards) that take the place of the deck.
+    revolt_decks: Vec<(String, Vec<String>)>,
+}
+
+/// What matters here about a technology that changes the age, the nation or the home city.
+#[derive(Debug, Clone, Default)]
+pub struct Technology {
+    /// Ages it reaches, 2 to 5. Going back from a Mexican revolution reaches two at once.
+    pub ages: Vec<u32>,
+    /// The nation a revolution leads to; "-" goes back to the usual deck.
+    pub nation: Option<String>,
+    pub research_ms: u32,
+    /// Home city cards it adds, in order.
+    pub adds_cards: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct GameFiles {
+    /// (ability, the unit it belongs to); the position is the id in the replay.
+    pub abilities: Vec<(String, String)>,
+    pub powers: Vec<String>,
+    pub unit_commands: Vec<String>,
+    /// Internal names, natives included. Ids count from 1.
+    civs: Vec<String>,
+    home_cities: HashMap<u32, HomeCity>,
+    technologies: HashMap<String, Technology>,
+    /// Cards that a technology adds, by name in lower case.
+    added_cards: HashMap<String, Card>,
+}
+
+impl GameFiles {
+    pub fn read(data: &[u8]) -> Self {
+        let mut files = GameFiles::default();
+        let mut homes: HashMap<String, HomeCity> = HashMap::new();
+        let mut from = 0;
+        while let Some(at) = memchr::memmem::find(&data[from..], b"XR\x04\0\0\0\x08\0\0\0").map(|i| i + from) {
+            from = at + 10;
+            let Some(start) = at.checked_sub(6).filter(|&s| &data[s..s + 2] == b"X1") else { continue };
+            let length = u32::from_le_bytes(data[start + 2..start + 6].try_into().unwrap()) as usize;
+            let Some(bytes) = data.get(start..start.saturating_add(6).saturating_add(length)) else { continue };
+            // Most documents are of no use here; the first element name tells what one is.
+            let mut names = Cursor { data: bytes, pos: 20 };
+            let Some(kind) = names.text().filter(|t| t.len() < 80).map(decode) else { continue };
+            if !matches!(kind.as_str(), "abilities" | "powers" | "protounitcommands" | "civs" | "homecity" | "techtree") {
+                continue;
+            }
+            let Some(doc) = Document::read(bytes) else { continue };
+            from = start + 6 + length;
+            match kind.as_str() {
+                "abilities" => for unit in &doc.root.children {
+                    files.abilities.extend(doc.children(unit, "ability").map(|a| (decode(a.text).trim().to_string(), doc.name(unit).to_string())));
+                },
+                "powers" => files.powers = doc.children(&doc.root, "power").map(|p| doc.attribute(p, "name").unwrap_or_default()).collect(),
+                "protounitcommands" => files.unit_commands = doc.children(&doc.root, "protounitcommand").map(|p| doc.text(p, "name").unwrap_or_default()).collect(),
+                "civs" => files.civs = doc.children(&doc.root, "civ").map(|c| doc.text(c, "name").unwrap_or_default()).collect(),
+                "homecity" => if let Some(civ) = doc.text(&doc.root, "civ") {
+                    homes.insert(civ.to_ascii_lowercase(), home_city(&doc));
+                },
+                _ => (files.technologies, files.added_cards) = technologies(&doc),
+            }
+        }
+        for (i, civ) in files.civs.iter().enumerate() {
+            if let Some(home) = homes.remove(&civ.to_ascii_lowercase()) {
+                files.home_cities.insert(i as u32 + 1, home);
+            }
+        }
+        files
+    }
+
+    /// Whether all files that names depend on were found.
+    pub fn complete(&self) -> bool {
+        !(self.abilities.is_empty() || self.powers.is_empty() || self.unit_commands.is_empty() || self.home_cities.is_empty() || self.technologies.is_empty())
+    }
+
+    pub fn civ(&self, id: u32) -> Option<&str> {
+        self.civs.get((id as usize).checked_sub(1)?).map(String::as_str)
+    }
+
+    pub fn card(&self, civ_id: u32, name: &str) -> Option<&Card> {
+        self.home_cities.get(&civ_id)?.cards.get(&name.to_ascii_lowercase())
+    }
+
+    /// A card that a technology adds during the game, such as those of a federal state.
+    pub fn added_card(&self, name: &str) -> Option<&Card> {
+        self.added_cards.get(&name.to_ascii_lowercase())
+    }
+
+    pub fn technology(&self, name: &str) -> Option<&Technology> {
+        self.technologies.get(name)
+    }
+
+    /// The cards a civ has after a revolution to this nation, in the order that shipment commands count in.
+    pub fn revolt_deck(&self, civ_id: u32, nation: &str) -> Option<Vec<String>> {
+        let decks = &self.home_cities.get(&civ_id)?.revolt_decks;
+        let of = |n: &str| decks.iter().find(|d| d.0 == n);
+        let mut cards = of(nation).or_else(|| of(""))?.1.clone();
+        cards.sort_by_key(|c| self.card(civ_id, c).map_or(u32::MAX, |c| c.rank));
+        Some(cards)
+    }
+}
+
+fn home_city(doc: &Document) -> HomeCity {
+    let mut found = Vec::new();
+    doc.all(&doc.root, "card", &mut found);
+    // Cards of a revolution are only a name; the others have elements of their own.
+    let mut cards: Vec<(String, Card)> = found.iter().filter_map(|n| {
+        let number = |key: &str| doc.text(n, key).and_then(|t| t.parse::<f64>().ok());
+        Some((doc.text(n, "name")?.to_ascii_lowercase(), Card {
+            rank: 0, age: number("age").unwrap_or(0.0) as u32, amount: number("displayunitcount").unwrap_or(0.0) as u32, limit: number("maxcount").unwrap_or(1.0) as i32,
+        }))
+    }).collect();
+    cards.sort_by_key(|c| c.1.age); // stable
+    for (i, card) in cards.iter_mut().enumerate() {
+        card.1.rank = i as u32;
+    }
+    let mut decks = Vec::new();
+    doc.all(&doc.root, "revoltdeck", &mut decks);
+    HomeCity {
+        cards: cards.into_iter().collect(),
+        revolt_decks: decks.iter().map(|d| {
+            let mut names = Vec::new();
+            doc.all(d, "card", &mut names);
+            (doc.attribute(d, "civ").unwrap_or_default(), names.iter().map(|c| decode(c.text).trim().to_string()).collect())
+        }).collect(),
+    }
+}
+
+fn technologies(doc: &Document) -> (HashMap<String, Technology>, HashMap<String, Card>) {
+    let mut added = HashMap::new();
+    let mut starts: Vec<(String, String)> = Vec::new();
+    let mut found: HashMap<String, Technology> = doc.children(&doc.root, "tech").filter_map(|tech| {
+        let flag = |name: &str| doc.children(tech, "flag").any(|f| decode(f.text) == name);
+        let effects = || doc.children(tech, "effects").flat_map(|e| doc.children(e, "effect"));
+        let back = flag("DERevertRevolution");
+        let nation = if back { Some("-".into()) } else { doc.text(tech, "revolutionciv").or_else(|| flag("RevoltTech").then(String::new)) };
+        let mut adds_cards = Vec::new();
+        for e in effects().filter(|e| doc.attribute(e, "type").as_deref() == Some("AddHomeCityCard")) {
+            let number = |key: &str| doc.attribute(e, key).and_then(|t| t.parse::<i32>().ok());
+            let name = doc.attribute(e, "tech")?;
+            added.insert(name.to_ascii_lowercase(), Card {
+                rank: 0, age: number("ageprereq").unwrap_or(0) as u32, amount: number("unitcount").unwrap_or(0) as u32, limit: number("maxcount").unwrap_or(1),
+            });
+            adds_cards.push(name);
+        }
+        let ages: Vec<u32> = effects().filter(|e| doc.attribute(e, "type").as_deref() == Some("SetAge"))
+            .filter_map(|e| decode(e.text).trim().strip_prefix("Age")?.parse::<u32>().ok()).filter(|age| (1..5).contains(age)).map(|age| age + 1).collect();
+        for e in effects().filter(|e| doc.attribute(e, "type").as_deref() == Some("TechStatus") && doc.attribute(e, "status").is_some_and(|s| s.eq_ignore_ascii_case("active"))) {
+            starts.push((doc.attribute(tech, "name")?, decode(e.text)));
+        }
+        if ages.is_empty() && nation.is_none() && adds_cards.is_empty() {
+            return None;
+        }
+        let seconds = doc.text(tech, "researchpoints").and_then(|t| t.parse::<f64>().ok()).unwrap_or(0.0);
+        Some((doc.attribute(tech, "name")?, Technology { ages, nation, research_ms: (seconds * 1000.0) as u32, adds_cards }))
+    }).collect();
+    // The French card "Napoleonic Era" starts a revolution by itself.
+    for (name, started) in starts {
+        if let Some(nation) = found.get(&started).and_then(|t| t.nation.clone()).filter(|_| !found.contains_key(&name)) {
+            found.insert(name, Technology { nation: Some(nation), ..Default::default() });
+        }
+    }
+    (found, added)
+}

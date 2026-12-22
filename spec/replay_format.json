@@ -1779,7 +1779,7 @@
       "5": "Dutch",
       "6": "Russians",
       "7": "Germans",
-      "8": "Ottoman",
+      "8": "Ottomans",
       "15": "Haudenosaunee",
       "16": "Lakota",
       "17": "Aztecs",
@@ -1797,7 +1797,7 @@
       "46": "Danes",
       "47": "Poles"
     },
-    "age": {"0": "Discovery Age", "1": "Commerce Age", "2": "Fortress Age", "3": "Industrial Age", "4": "Imperial Age", "5": "Post-Imperial Age"},
+    "age": {"0": "Exploration Age", "1": "Commerce Age", "2": "Fortress Age", "3": "Industrial Age", "4": "Imperial Age", "5": "Post-Imperial Age"},
     "difficulty": {"0": "Easy", "1": "Standard", "2": "Moderate", "3": "Hard", "4": "Hardest", "5": "Extreme"},
     "game_speed": {"0": "Slow", "1": "Normal", "2": "Fast"},
     "resource": {"0": "coin", "1": "wood", "2": "food"},

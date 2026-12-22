@@ -1,6 +1,7 @@
 use crate::binary::{search, Reader};
 use crate::error::{ParseError, Result};
-use crate::lookup::{ability, ai_prompt_name, civ_internal_name, command_name, power_name, proto_command_name, proto_name, tech_name};
+use crate::game_files::GameFiles;
+use crate::lookup::{ai_prompt_name, command_name, proto_name, tech_name};
 use crate::types::*;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -255,6 +256,7 @@ fn parse_subcommand(
     r: &mut Reader,
     duration: u32,
     build_number: u32,
+    files: &GameFiles,
     actions: &mut Vec<GameAction>,
 ) -> Result<()> {
     // 1. Skip 1 byte (unknown)
@@ -450,7 +452,7 @@ fn parse_subcommand(
                 18 => {
                     details.insert("socket".into(), Value::from("native"));
                     details.insert("native_civ_id".into(), Value::from(id));
-                    if let Some(name) = civ_internal_name(build_number, id) {
+                    if let Some(name) = files.civ(id) {
                         details.insert("native_civ".into(), Value::from(name));
                     }
                 }
@@ -527,8 +529,8 @@ fn parse_subcommand(
                 r.skip(1)?;
             }
             details.insert("command_index".into(), Value::from(command_index));
-            let (name, unit) = match ability(build_number, command_index) {
-                Some((name, unit)) => (name.to_string(), Some(unit)),
+            let (name, unit) = match files.abilities.get(command_index as usize) {
+                Some((name, unit)) => (name.clone(), Some(unit.as_str())),
                 None => (format!("ability_{}", command_index), None),
             };
             details.insert("command_name".into(), Value::from(name));
@@ -543,8 +545,8 @@ fn parse_subcommand(
             }
             if power_id != 0xFFFFFFFF {
                 details.insert("power_id".into(), Value::from(power_id));
-                if let Some(name) = power_name(build_number, power_id) {
-                    details.insert("power_name".into(), Value::from(name));
+                if let Some(name) = files.powers.get(power_id as usize) {
+                    details.insert("power_name".into(), Value::from(name.as_str()));
                 }
             }
         }
@@ -613,7 +615,7 @@ fn parse_subcommand(
             if prefix == 0xFFFF {
                 details.insert("mode_id".into(), Value::from(mode_id));
                 if mode_id >= 0 {
-                    details.insert("mode_name".into(), Value::from(proto_command_name(mode_id as u32)));
+                    details.insert("mode_name".into(), Value::from(files.unit_commands.get(mode_id as usize).cloned().unwrap_or_else(|| format!("command_{mode_id}"))));
                 }
             } else {
                 details.insert("mode_id".into(), Value::from(-1));
@@ -898,7 +900,7 @@ fn parse_subcommand(
 pub fn parse_command(data: &[u8], build_number: u32) -> Result<(GameAction, usize)> {
     let mut r = Reader::from_offset(data, 0);
     let mut actions = Vec::new();
-    parse_subcommand(&mut r, 0, build_number, &mut actions)?;
+    parse_subcommand(&mut r, 0, build_number, &GameFiles::default(), &mut actions)?;
     let action = actions.pop().ok_or_else(|| ParseError::Parse("no command".into()))?;
     Ok((action, r.pos()))
 }
@@ -930,7 +932,7 @@ const ALL_CAMERA: u8 = CAMERA_X | CAMERA_Y | CAMERA_Z | CAMERA_DIRECTION;
 /// Flags of the first frame, counted from the initial marker.
 const FIRST_FRAME_FLAGS: usize = 93;
 
-pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, usize)> {
+pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, usize)> {
     let mut object_checksums = Vec::new();
     let mut placing: Vec<usize> = Vec::new();
     let mut chat: Vec<ChatMessage> = Vec::new();
@@ -1087,7 +1089,7 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
 
             for _ in 0..count {
                 let pre_pos = r.pos();
-                match parse_subcommand(&mut r, duration, build_number, &mut actions) {
+                match parse_subcommand(&mut r, duration, build_number, files, &mut actions) {
                     Ok(()) => {
                         // Check if the last action was a resign
                         if let Some(last) = actions.last() {

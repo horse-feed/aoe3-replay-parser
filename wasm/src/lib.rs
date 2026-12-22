@@ -54,22 +54,24 @@ pub extern "C" fn summary() {
                     minutes[(a.time / 60_000) as usize] += 1;
                 }
             }
-            // The deck picked last, or the one in play when a saved game was resumed.
-            let picked = r.actions.iter().rev().filter(|a| a.command_id == 66 && a.player_slot_id == p.slot_id)
-                .find_map(|a| a.details.get("deck_id")?.as_u64())
-                .and_then(|id| p.decks.iter().find(|d| d.deck_id as u64 == id));
-            let decks: Vec<_> = p.decks.iter().map(|d| {
-                let cards = shipment::sorted_deck(r.build_number.parse().unwrap_or(0), p.civ_id, &d.tech_ids, &d.card_names)
+            let used = shipment::deck_used(r, p);
+            let decks: Vec<_> = p.decks.iter().enumerate().map(|(i, d)| {
+                let cards = shipment::sorted_deck(&r.files, p.civ_id, &d.tech_ids, &d.card_names)
                     .map_or_else(|| d.card_names.clone(), |cards| cards.into_iter().map(|(_, name)| name).collect());
-                json!({ "name": d.name, "cards": cards, "used": picked.is_some_and(|u| u.deck_id == d.deck_id) })
+                json!({ "name": d.name, "cards": cards, "used": used == Some(i) })
             }).collect();
+            // {name: {age, amount, limit}} of every card in these decks or sent, as they were in this build.
+            let sent = r.actions.iter().filter(|a| a.player_slot_id == p.slot_id && a.command_id == 2)
+                .filter_map(|a| a.details.get("card_name")?.as_str().map(str::to_string));
+            let cards: BTreeMap<_, _> = p.decks.iter().flat_map(|d| d.card_names.clone()).chain(sent)
+                .filter_map(|name| Some((name.to_ascii_lowercase(), r.files.card(p.civ_id, &name).or_else(|| r.files.added_card(&name))?))).collect();
             json!({
                 "slot_id": p.slot_id, "name": p.name, "clan": p.clan, "civ": p.civ_name, "team_id": p.team_id,
-                "rating": p.rating, "home_city_level": p.homecity_level, "ai": !p.ai_personality.is_empty(),
+                "color": p.color, "rating": p.rating, "home_city_level": p.homecity_level, "ai": p.is_ai,
                 "resigned": p.resigned, "resign_time": p.resign_time,
                 "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),
                 "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX),
-                "commands": commands, "commands_per_minute": minutes, "decks": decks,
+                "commands": commands, "commands_per_minute": minutes, "decks": decks, "card_facts": cards,
             })
         }).collect();
         let start = &r.starting_state;

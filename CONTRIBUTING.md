@@ -22,20 +22,17 @@
    - *Unknown command*: a new command id.
 3. For a changed payload, add fields with an `if` (`build_min`, `build_max` or `next_bytes`) to `spec/replay_format.json`, do the same in `src/command.rs`, and
    update the text and section 1.2 of `spec/REPLAY_FORMAT.md`. Keep the old form.
-4. Make the name tables. This needs the game installed at that build and `pip install lz4 pillow`:
+4. Names of cards, technologies, units, abilities and civs come from the game's data files in the replay, so they need nothing. The English names,
+   messages and pictures on the demo page do. This needs the game installed at that build and `pip install lz4 pillow`:
 
    ```
    python tools/extract_game_data.py "<game folder>/Game/Data/Data.bar" gamedata
-   python tools/gen_tables.py BUILD gamedata --web
+   python tools/gen_names.py gamedata
    python tools/gen_cards.py gamedata "<game folder>/Game"
    python tools/gen_map.py gamedata "<game folder>/Game"
    python tools/gen_messages.py gamedata OLDER_GAMEDATA
    ```
-
-   Add the new file to `KNOWN` in `src/lookup/builds/mod.rs`. Do not regenerate or edit files of older builds. `--web` updates the
-   names on the demo page, which are not tied to a build.
-5. Compare lists that are not generated with the new files: modes (`protounitcommands.xml`), stances (`battle.xml`), playable civs (`civs.xml`) and
-   AI prompts (`AI/chatsets.xml`).
+5. Compare lists that are not generated with the new files: stances (`battle.xml`), playable civs (`civs.xml`) and AI prompts (`AI/chatsets.xml`).
 6. When everything passes, add the build to `VERIFIED_BUILDS`, to `builds` in `spec/replay_format.json`, to section 1.1 of
    `spec/REPLAY_FORMAT.md` and to the table in the README. A test checks that they match.
 

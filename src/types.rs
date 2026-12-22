@@ -25,6 +25,8 @@ pub struct Player {
     pub team_name: String,
     pub explorer_name: String,
     pub explorer_skin_id: u32,
+    pub is_ai: bool,
+    /// Not recorded in single-player games.
     pub ai_personality: String,
     pub avatar_id: String,
     pub handicap: u32,
@@ -51,7 +53,10 @@ pub struct ChatMessage {
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct GameSettings {
     pub game_name: String,
+    /// In the language of the host. For a random map from a list, the name of the list.
     pub map_name: String,
+    /// The map that was played, by the name of its file.
+    pub map_file: String,
     pub map_set: String,
     pub map_crc: u32,
     pub num_players: u32,
@@ -264,6 +269,9 @@ pub struct ReplayData {
     #[serde(skip)]
     pub object_checksums: Vec<(u32, u32)>,
     pub starting_state: StartingState,
+    /// The game's own data files, as the replay contains them.
+    #[serde(skip)]
+    pub files: crate::game_files::GameFiles,
     /// Game time at which a game resumed from a save starts, else 0. Command
     /// times count from there.
     pub resumed_at_ms: u32,

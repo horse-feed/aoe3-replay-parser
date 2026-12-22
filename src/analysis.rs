@@ -193,53 +193,24 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
                     entry.insert("time_str".into(), serde_json::json!(format_time(a.time as f64 / 1000.0)));
                     entry.insert("tech_id".into(), serde_json::json!(tid));
                     entry.insert("tech_name".into(), serde_json::json!(get_detail_str(&a.details, "tech_name")));
+                    if a.details.contains_key("reaches_ages") || a.details.contains_key("revolution") {
+                        entry.insert("ages".into(), a.details.get("reaches_ages").cloned().unwrap_or(serde_json::json!([])));
+                    }
                     researches.push(entry);
                 }
             }
         }
     }
 
-    // Age-ups
-    let age_re_patterns = [
-        // The families that techtreey.xml flags as AgeUpgrade
-        "Politician", "DEPolitician", "YPWonder", "Tribal", "Age2", "Age3", "Age4", "Age5",
-        "ypAge", "DEAge", "NatCouncil", "Revolution",
-    ];
-    let age_names: HashMap<char, &str> = [
-        ('2', "Commerce Age"), ('3', "Fortress Age"),
-        ('4', "Industrial Age"), ('5', "Imperial Age"),
-    ].into();
-
+    // Age-ups and revolutions, from the technology's own entry in the game's data
     let mut age_ups = Vec::new();
-    let mut seen_au: HashSet<(u32, String)> = HashSet::new();
-    for r in &researches {
-        let name = r.get("tech_name").and_then(|v| v.as_str()).unwrap_or("");
-        let matches = age_re_patterns.iter().any(|pat| name.starts_with(pat))
-            || name.contains("Revolution")
-            // African alliances: DEAllegianceHausa3 is an age-up, DEAllegianceHausaArewa is not.
-            || (name.starts_with("DEAllegiance") && !name.contains("Unlock") && name.ends_with(['2', '3', '4', '5']));
-        if matches {
-            let time_val = r.get("time").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let key = (time_val, name.to_string());
-            if seen_au.insert(key) {
-                let nums: Vec<char> = name.chars().filter(|c| ('2'..='5').contains(c)).collect();
-                let label = if let Some(&last) = nums.last() {
-                    if let Some(age_name) = age_names.get(&last) {
-                        format!("{} ({})", age_name, name)
-                    } else {
-                        name.to_string()
-                    }
-                } else {
-                    name.to_string()
-                };
-                let mut entry = HashMap::new();
-                entry.insert("age".into(), serde_json::json!(label));
-                entry.insert("tech_name".into(), serde_json::json!(name));
-                entry.insert("time".into(), r.get("time").cloned().unwrap_or(serde_json::json!(0)));
-                entry.insert("time_str".into(), r.get("time_str").cloned().unwrap_or(serde_json::json!("")));
-                age_ups.push(entry);
-            }
-        }
+    for r in researches.iter().filter(|r| r.contains_key("ages")) {
+        let name = r["tech_name"].as_str().unwrap_or("");
+        let ages: Vec<&str> = r["ages"].as_array().into_iter().flatten()
+            .filter_map(|a| crate::lookup::AGE_MAP.get(&(a.as_u64()? as u32).checked_sub(1)?).copied()).collect();
+        let mut entry = r.clone();
+        entry.insert("age".into(), serde_json::json!(if ages.is_empty() { name.to_string() } else { format!("{} ({})", ages.join(" and "), name) }));
+        age_ups.push(entry);
     }
 
     // Units trained / buildings built

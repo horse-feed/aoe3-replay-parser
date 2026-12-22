@@ -4,7 +4,8 @@
 
 DATA_DIR is what extract_game_data.py wrote for that build. Writes
 src/lookup/builds/bBUILD.rs, and with --web also web/names.json, the English
-names, unit classes and age messages (of all extracted languages) on the demo page. Then add the build to src/lookup/builds/mod.rs.
+names and age messages (of all extracted languages) on the demo page.
+Then add the build to src/lookup/builds/mod.rs.
 
 Files of older builds stay as they are: old replays need them.
 """
@@ -81,19 +82,6 @@ def web_names(data):
                 found[e.get("name")] = text
         return found
 
-    # The first class that fits, by the unit types of the game itself.
-    rules = [("Building", "Building"), ("Fishing boat", "AbstractFishingBoat"), ("Ship", "Ship"), ("Villager", "AbstractVillager"),
-             ("Hero", "Hero"), ("Healer", "AbstractHealer"), ("Artillery", "AbstractArtillery"), ("Cavalry", "AbstractCavalry"), ("Infantry", "AbstractInfantry"),
-             ("Infantry", "AbstractHandInfantry"), ("Infantry", "AbstractArchaicInfantry"),
-             ("Other military", "Military"), ("Livestock", "Herdable"), ("Wagon", "AbstractWagon")]
-    classes = {}
-    for e in ElementTree.parse(data / "protoy.xml").iter("unit"):
-        types = {t.text for t in e.iter("unittype")}
-        name = next((name for name, needed in rules if needed in types), None)
-        if name == "Fishing boat" and "AbstractWarShip" in types:
-            name = "Ship"
-        if name not in (None, "Building") and "UnitClass" in types | {"UnitClass" if name == "Livestock" else ""}:
-            classes[e.get("name")] = name
     # "%s has reached the ... AGE!" in every language that was extracted, for Ages II to V.
     ages = [set(), set(), set(), set()]
     for path in sorted(data.glob("strings/*/stringtabley.xml")):
@@ -101,7 +89,7 @@ def web_names(data):
             symbol = re.fullmatch(r"cStringPlayersColonyReachedAge([2-5])", s.get("symbol") or "")
             if symbol:
                 ages[int(symbol[1]) - 2].add(s.text.replace("\u00a0", " ").strip())
-    both = {"ages": [sorted(a) for a in ages], "units": names("protoy.xml", "unit"), "techs": names("techtreey.xml", "tech"), "classes": classes}
+    both = {"ages": [sorted(a) for a in ages], "units": names("protoy.xml", "unit"), "techs": names("techtreey.xml", "tech")}
     return json.dumps(both, ensure_ascii=False, separators=(",", ":"), sort_keys=True).replace('","', '",\n"') + "\n"
 
 

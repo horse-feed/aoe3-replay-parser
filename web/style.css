@@ -73,11 +73,9 @@ tbody tr:hover > td { background: #f8fafc; }
 .muted { color: var(--muted); }
 .ok { color: var(--ok); white-space: nowrap; }
 .off { text-decoration: line-through; color: var(--muted); }
-.age td, .agerow { font-weight: 600; }
+.agerow { font-weight: 600; }
 .warn { padding: 8px 16px; background: #fff4d1; border-bottom: 1px solid #e3cf8a; }
 
-
-.boxed { border: 1px solid #e3cf8a; padding: 8px 12px; }
 .lane { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: center; margin-bottom: 9px; }
 .lane h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track { position: relative; height: 34px; }

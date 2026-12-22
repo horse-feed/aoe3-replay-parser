@@ -23,8 +23,8 @@ The description says that chat messages with time 0 can come from the match befo
 Age-ups of the United States, Mexicans, native civilizations and African civilizations were missing from the analysis.
 Entries of `age_ups` also have a `tech_name`.
 
-The demo page is now an analysis tool with tabs for the overview, build orders, train and build orders, shipments and
-research, a map with playback, and an event log with CSV export. Everything is marked as confirmed by the game, exact, or unverified.
+The demo page is now an analysis tool with tabs for the overview, build orders (with the
+decks), a map with playback, and an event log with CSV export. Everything is marked as confirmed by the game, exact, or unverified.
 Ages reached are recognized in all 15 languages of the game.
 
 ## 0.1.0 (2026-12-22), spec 1.0.0

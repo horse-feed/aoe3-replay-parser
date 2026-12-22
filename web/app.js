@@ -59,8 +59,6 @@ function english(kind, name) {
     .replace(/^(yp|de|xp)(?=[A-Z])/, '').replace(/^(DE|YP)?HC(XP)?(?=[A-Z])/, '')
     .replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/_/g, ' ');
 }
-const CLASSES = ['Villager', 'Infantry', 'Cavalry', 'Artillery', 'Healer', 'Hero', 'Ship', 'Other military', 'Fishing boat', 'Wagon', 'Livestock', 'Other'];
-const classOf = (name) => lookup.classes?.[name] ?? 'Other';
 
 /** How far the data can be trusted; panels with data carry one of these. */
 const TRUST = {
@@ -148,7 +146,7 @@ function prepare(r) {
     p.ages = agesReached(r, p).filter((a) => a.age > first);
     // A game resumed from a save starts in a later age than the settings say.
     p.firstAge = p.ages.length ? p.ages[0].age - 1 : r.resumed_at_ms ? null : first;
-    p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1, group: classOf(o.name) }));
+    p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1 }));
     p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, text: english('units', o.name), count: 1 }));
     p.cards = confirm(r, p, s.shipments.map((o) => {
       const place = String(o.card).match(/^(federal )?card #(\d+)$/);
@@ -337,6 +335,13 @@ const overview = (r) => [facts(r), players(r), timeline(r), ...charts(r), comman
 
 // ---- build orders -----------------------------------------------------------
 
+function deck(p) {
+  if (!p.deck) return body(el('span', { className: 'muted' }, p.ai ? 'Replays do not store the decks of AI players.' : 'The deck could not be read.'));
+  const sent = (card) => p.cards.filter((c) => c.card === card && !c.cancelled).map((c) => clock(c.time)).join(', ');
+  return el('details', { style: 'border:0' }, el('summary', {}, `${p.deck.length} cards, ${p.deck.filter(sent).length} ordered`),
+    table(['Card', ['Ordered', 'n']], p.deck.map((card) => row([english('techs', card), [sent(card) || '–', 'n t']]))));
+}
+
 function buildOrders(r) {
   const kinds = ['Unit', 'Building', 'Research', 'Shipment', 'Age-up', 'Market'], on = new Set(kinds), holder = el('div', {});
   let limit = 10;
@@ -362,75 +367,12 @@ function buildOrders(r) {
   };
   const range = el('select', { ariaLabel: 'Part of the game', onchange: (e) => { limit = Number(e.target.value); draw(); } },
     ...[[5, 'First 5 minutes'], [10, 'First 10 minutes'], [15, 'First 15 minutes'], [1e9, 'Whole game']].map(([v, text]) => el('option', { value: v, selected: v === limit }, text)));
+  const boxes = kinds.map((k) => el('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }));
+  const all = (checked) => el('button', { className: 'button', onclick: () => { boxes.forEach((b, i) => { b.checked = checked; if (checked) on.add(kinds[i]); else on.delete(kinds[i]); }); draw(); } }, checked ? 'All' : 'None');
   draw();
   return [panel('Build orders', 'Times are when the order was given. ✓: confirmed by the game, with the time it finished. Everything else is unverified: a click that failed and was repeated counts each time, so “14 orders” can mean far fewer units.', holder,
-    tag('Unverified'), el('div', { className: 'controls full' }, range, ...kinds.map((k) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }), k))))];
-}
-
-// ---- production -------------------------------------------------------------
-
-function tally(list) {
-  const rows = new Map(); // several internal types can share a name, such as wall pieces
-  for (const o of list) {
-    const known = rows.get(o.text);
-    if (known) { known.count += o.count; known.last = o.time; } else rows.set(o.text, { ...o, first: o.time, last: o.time });
-  }
-  return [...rows.values()].sort((a, b) => b.count - a.count);
-}
-
-function production(r) {
-  const by = (p, group) => total(p.units.filter((u) => u.group === group).map((u) => u.count));
-  const used = CLASSES.filter((c) => r.players.some((p) => by(p, c)));
-  const heads = (first) => [first, ['Ordered', 'n'], ['First', 'n'], ['Last', 'n']];
-  const lines = (list) => list.map((o) => row([o.text, [String(o.count), 'n'], [clock(o.first), 'n t'], [clock(o.last), 'n t']]));
-  const none = () => body(el('span', { className: 'muted' }, 'None ordered'));
-  const units = (p) => {
-    const all = tally(p.units);
-    if (!all.length) return none();
-    return table(heads('Unit'), used.flatMap((c) => {
-      const mine = all.filter((o) => o.group === c);
-      return mine.length ? [el('tr', { className: 'group' }, el('th', {}, c), el('th', { className: 'n' }, String(total(mine.map((o) => o.count)))), el('th', { colSpan: 2 })), ...lines(mine)] : [];
-    }));
-  };
-  const buildings = (p) => (p.buildings.length ? table(heads('Building'), lines(tally(p.buildings))) : none());
-  return [
-    el('div', { className: 'warn boxed' }, el('strong', {}, 'These are clicks, not production numbers. '), 'A replay stores every train order, also those that failed for lack of resources or housing and were clicked again. Real numbers can be far lower. Units that came with shipments are not included.'),
-    panel('Train orders by class', '', table(['Class', ...r.players.map((p) => [label(p), 'n'])],
-      [...used.map((c) => row([c, ...r.players.map((p) => [String(by(p, c)), 'n'])])), row(['Total', ...r.players.map((p) => [String(total(p.units.map((u) => u.count))), 'n'])], 'td', 'agerow')]), tag('Unverified')),
-    el('div', { className: 'cols' }, ...r.players.map((p) => panel(label(p), 'Train orders', units(p), tag('Unverified')))),
-    el('div', { className: 'cols' }, ...r.players.map((p) => panel(label(p), 'Building orders', buildings(p), tag('Unverified')))),
-  ];
-}
-
-// ---- shipments and research -------------------------------------------------
-
-function cardsAndTechs(r) {
-  const status = (o, done) => (o.cancelled ? el('span', { className: 'muted' }, 'Cancelled') : o.done ? el('span', { className: 'ok' }, `${done} ${clock(o.done)}`) : el('span', { className: 'unsure' }, 'Unverified'));
-  const none = (text) => body(el('span', { className: 'muted' }, text));
-  const each = (make) => el('div', { className: 'cols' }, ...r.players.map(make));
-  const deck = (p) => {
-    if (!p.deck) return none(p.ai ? 'Replays do not store the decks of AI players.' : 'The deck could not be read.');
-    const sent = (card) => p.cards.filter((c) => c.card === card && !c.cancelled).map((c) => clock(c.time)).join(', ');
-    return el('details', { style: 'border:0' }, el('summary', {}, `${p.deck.length} cards, ${p.deck.filter(sent).length} ordered`),
-      table(['Card', ['Ordered', 'n']], p.deck.map((card) => row([english('techs', card), [sent(card) || '–', 'n t']]))));
-  };
-  const market = (p) => {
-    const sums = new Map();
-    for (const o of p.summary.market_trades) {
-      const s = sums.get(o.resource) ?? { buy: 0, sell: 0 };
-      s[o.action] = (s[o.action] ?? 0) + Number(o.amount);
-      sums.set(o.resource, s);
-    }
-    return sums.size ? table(['Resource', ['Bought', 'n'], ['Sold', 'n']], [...sums].map(([name, s]) => row([name[0].toUpperCase() + name.slice(1), [String(s.buy), 'n'], [String(s.sell), 'n']]))) : none('No market orders');
-  };
-  return [
-    panel('How to read this page', '“Arrived” and “Completed” are the game\'s own messages. “Unverified” means that no message was found: the order may have failed, or the game does not announce it, as with most shipments of units and resources.', []),
-    each((p) => panel(label(p), 'Shipments', p.cards.length ? table([['#', 'n'], ['Ordered', 'n'], 'Card', 'Status'], p.cards.map((c, i) => row([[String(i + 1), 'n t'], [clock(c.time), 'n t'], el('span', { className: c.cancelled ? 'off' : '' }, c.text), status(c, 'Arrived')]))) : none('None ordered'))),
-    each((p) => panel(label(p), 'Research and age-ups', p.techs.length + p.ageOrders.length ? table([['First order', 'n'], 'Technology', ['Orders', 'n'], 'Status'],
-      [...p.techs, ...p.ageOrders.map((o) => ({ ...o, age: true }))].sort((a, b) => a.time - b.time).map((o) => row([[clock(o.time), 'n t'], o.text, [String(o.orders ?? 1), 'n t'], status(o, o.age ? 'Age reached' : 'Completed')], 'td', o.age ? 'age' : ''))) : none('None ordered'))),
-    each((p) => panel(label(p), 'Deck, with the time each card was ordered', deck(p))),
-    each((p) => panel(label(p), 'Market orders, in resources', market(p), tag('Unverified'))),
-  ];
+    tag('Unverified'), el('div', { className: 'controls full' }, range, ...kinds.map((k, i) => el('label', {}, boxes[i], k)), all(true), all(false))),
+  el('div', { className: 'cols' }, ...r.players.map((p) => panel(label(p), 'Deck, with the time each card was ordered', deck(p))))];
 }
 
 // ---- map --------------------------------------------------------------------
@@ -577,7 +519,7 @@ function eventLog(r, file) {
 
 function report(parsed, file) {
   const r = prepare(parsed.summary);
-  const views = [['Overview', overview], ['Build orders', buildOrders], ['Train and build orders', production], ['Shipments and research', cardsAndTechs], ['Map', mapView], ['Event log', eventLog]];
+  const views = [['Overview', overview], ['Build orders', buildOrders], ['Map', mapView], ['Event log', eventLog]];
   const page = el('div', { className: 'page', role: 'tabpanel' });
   const tabs = views.map(([name, make]) => {
     const tab = el('button', { role: 'tab' }, name);

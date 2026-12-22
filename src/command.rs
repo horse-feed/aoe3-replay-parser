@@ -55,14 +55,13 @@ fn payload_size(cmd_id: u32) -> Option<usize> {
     }
 }
 
-// ── Resource name lookup for market_trade ────────────────────────────────────
+// ── Resource names, for market_trade and tribute ────────────────────────────────────
 
 fn resource_name(id: u32) -> &'static str {
     match id {
-        0 => "food",
+        0 => "coin",
         1 => "wood",
         2 => "food",
-        3 => "coin",
         _ => "unknown",
     }
 }

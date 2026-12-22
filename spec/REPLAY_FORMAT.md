@@ -523,7 +523,7 @@ Send resources to another player.
 | 12 | f32 | `tax_amount` |  |
 | 16 | u8 | `flag` | Always 1 |
 
-- The tax was 20% in the Discovery Age. Only a handful of tributes were seen, so other rates are unchecked.
+- The tax was 20% in the Discovery Age and 14% after three age-ups: each age takes off 2 points (`tributePenalty` in `techtreey.xml`). Only two tributes were seen.
 
 ### Cmd 23 — `wall_to_gate_transform` — CONFIRMED
 
@@ -571,7 +571,7 @@ Switch a building or unit mode: ceremonies, shrines, factories and the like.
 
 ### Cmd 26 — `unknown_26` — UNSEEN
 
-Never seen in a replay. The size comes from an older community parser.
+Never seen in a replay. The size comes from an older community parser. In parsers for Age of Mythology: Retold, which shares many ids, 26 changes the diplomacy (u8 stance, u32 player: 5 bytes), so the size here may be wrong.
 
 **Payload:** 4 bytes
 
@@ -1047,7 +1047,7 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 
 | List | Values |
 |---|---|
-| `resource` | 0 food, 1 wood, 2 food, 3 coin |
+| `resource` | 0 coin, 1 wood, 2 food |
 | `shipment_type` | 0 economic, 1 military, 2 both |
 | `age` | 0 Discovery Age, 1 Commerce Age, 2 Fortress Age, 3 Industrial Age, 4 Imperial Age, 5 Post-Imperial Age |
 | `difficulty` | 0 Easy, 1 Standard, 2 Moderate, 3 Hard, 4 Hardest, 5 Extreme |

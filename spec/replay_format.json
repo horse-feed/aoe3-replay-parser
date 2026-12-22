@@ -815,7 +815,7 @@
       "id": 26,
       "name": "unknown_26",
       "status": "unseen",
-      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "summary": "Never seen in a replay. The size comes from an older community parser. In parsers for Age of Mythology: Retold, which shares many ids, 26 changes the diplomacy (u8 stance, u32 player: 5 bytes), so the size here may be wrong.",
       "payload": [{"name": "unknown_0", "type": "bytes", "count": 4}],
       "seen_in_builds": []
     },
@@ -1608,7 +1608,7 @@
     "age": {"0": "Discovery Age", "1": "Commerce Age", "2": "Fortress Age", "3": "Industrial Age", "4": "Imperial Age", "5": "Post-Imperial Age"},
     "difficulty": {"0": "Easy", "1": "Standard", "2": "Moderate", "3": "Hard", "4": "Hardest", "5": "Extreme"},
     "game_speed": {"0": "Slow", "1": "Normal", "2": "Fast"},
-    "resource": {"0": "food", "1": "wood", "2": "food", "3": "coin"},
+    "resource": {"0": "coin", "1": "wood", "2": "food"},
     "gather_point": {"0": "all", "1": "economic", "2": "military", "3": "shipment (likely)"},
     "shipment_type": {"0": "economic", "1": "military", "2": "both"},
     "triggered_ability": {

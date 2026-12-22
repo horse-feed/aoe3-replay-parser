@@ -4,6 +4,8 @@
 
 Command 67 is `move_all_military` (was `unknown_67`), confirmed in a test game on build 608630.
 
+Resource 0 in `tribute` is coin, not food. Market trades were not affected.
+
 The description says that chat messages with time 0 can come from the match before.
 
 Age-ups of the United States, Mexicans, native civilizations and African civilizations were missing from the analysis.

@@ -228,6 +228,9 @@ A **map flare** is a message as well: its text is x, y, z and a fourth number th
 messages and all but 1 of 1,431 research messages that match an order), so they confirm orders of every player. Shipments of units and
 resources are mostly not announced.
 
+Messages are in the language of the recorder's game. The game's `strings/<language>/stringtabley.xml` has the texts: symbols
+`cStringPlayersColonyReachedAge2` to `...Age5` for ages reached, `cStringGenericTechMessage` for research.
+
 Messages with time 0 can be left over from the match the recorder played before: they may name players who are not in this one.
 Skip them when looking for events such as age-ups.
 

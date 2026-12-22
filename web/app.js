@@ -107,12 +107,12 @@ const FLARE = /^(-?\d+\.\d{6} ){3}\d+$/; // a map flare is sent as a message wit
 /** Messages of the game itself. Those stamped 0 can be left over from the match before. */
 const announcements = (r) => r.chat.filter((m) => m.from_id === 0 && m.time > 0 && m.message).map((m) => ({ ...m, text: plain(m.message) }));
 
-/** When each age was reached, as the game announced it, with the order that led to it. */
+/** When each age was reached, as the game announced it in any of its languages, with the order that led to it. */
 function agesReached(r, player) {
-  const words = ['COMMERCE', 'FORTRESS', 'INDUSTRIAL', 'IMPERIAL'], ages = [];
+  const name = title(player).replaceAll('\u00a0', ' '), ages = [];
   for (const m of r.said) {
-    const found = m.text.match(/^(.*) has reached the (\w+) AGE!$/);
-    const age = found && found[1] === title(player) ? words.indexOf(found[2]) + 1 : 0;
+    const text = m.text.replaceAll('\u00a0', ' ').trim();
+    const age = lookup.ages.findIndex((forms) => forms.some((form) => form.replace('%s', () => name) === text)) + 1;
     if (!age || ages.some((a) => a.age === age)) continue;
     const since = ages.at(-1)?.time ?? 0;
     ages.push({ age, time: m.time, order: player.summary.age_ups.filter((o) => o.time <= m.time && o.time >= since).at(-1) });
@@ -139,6 +139,8 @@ function confirm(r, player, orders, ending) {
 function prepare(r) {
   r.said = announcements(r);
   r.end = r.duration_seconds * 1000;
+  // Research and shipments are matched by their English names.
+  r.english = r.said.some((m) => / (AGE!|improvement complete\.|Shipment has arrived\.)$/.test(m.text));
   r.players.sort((a, b) => a.team_id - b.team_id || a.slot_id - b.slot_id);
   const first = Math.min(Math.max(r.settings.starting_age_id ?? 0, 0), 4);
   for (const p of r.players) {
@@ -205,13 +207,19 @@ function events(r) {
 
 function facts(r) {
   const s = r.settings, map = s.map_name || s.map_set.replace(/\.xs$/i, '') || 'Unknown';
-  const fact = (name, value) => (value || value === 0 ? el('div', {}, el('span', {}, name), el('b', {}, String(value))) : null);
+  const list = [], fact = (name, value) => { if (value || value === 0) list.push([name, String(value)]); };
   const teams = new Map();
   for (const p of r.players) teams.set(p.team_id, (teams.get(p.team_id) ?? 0) + 1);
-  return el('div', { className: 'facts' }, fact('Map', map), fact('Format', teams.size > 1 ? [...teams.values()].join('v') : `${r.players.length} players`),
-    fact('Length', clock(r.end)), fact('Game', plain(s.game_name)), fact('Speed', s.game_speed), fact('Starting age', s.starting_age),
-    r.players.some((p) => p.ai) ? fact('AI difficulty', s.difficulty) : null,
-    r.resumed_at_ms ? fact('Resumed from a save at', clock(r.resumed_at_ms)) : null, fact('Game build', r.build));
+  fact('Map', map);
+  fact('Format', teams.size > 1 ? [...teams.values()].join('v') : `${r.players.length} players`);
+  fact('Length', clock(r.end));
+  fact('Game', plain(s.game_name));
+  fact('Speed', s.game_speed);
+  fact('Starting age', s.starting_age);
+  if (r.players.some((p) => p.ai)) fact('AI difficulty', s.difficulty);
+  if (r.resumed_at_ms) fact('Resumed from a save at', clock(r.resumed_at_ms));
+  fact('Game build', r.build);
+  return panel('Match', '', el('div', { className: 'scroll wide' }, table(list.map(([name]) => name), [row(list.map(([, value]) => value))])));
 }
 
 const won = (r, p) => Boolean(r.winner && (r.winner.slot_id === p.slot_id || (r.winner.team_id != null && r.winner.team_id === p.team_id)));
@@ -230,7 +238,7 @@ function players(r) {
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
     p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
-    [String(p.techs.filter((t) => t.done).length), 'n'], [rate(p.commandCount), 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
+    [r.english ? String(p.techs.filter((t) => t.done).length) : '–', 'n'], [rate(p.commandCount), 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
   ]));
   return panel('Players', 'Results come from resignations. * Commands per minute without control group commands.', el('div', { className: 'scroll wide' }, el('table', {},
     el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group(el('span', {}, 'Announced by the game ', tag('Confirmed')), 5), group(el('span', {}, 'Activity ', tag('Exact')), 2)), row(heads, 'th')),
@@ -304,11 +312,11 @@ function charts(r) {
   return [
     el('div', { className: 'two' },
       chart('Commands per minute', 'Exact', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`),
-      chart('Research completed', 'Confirmed', 'Running total, without age-ups', research, (i) => `By ${i}:00`)),
+      r.english ? chart('Research completed', 'Confirmed', 'Running total, without age-ups', research, (i) => `By ${i}:00`) : null),
     el('section', { className: 'panel' }, el('details', { style: 'border:0' }, el('summary', {}, 'Chart values by minute'), el('div', { className: 'scroll tall' }, el('table', {},
-      el('thead', {}, el('tr', { className: 'group' }, el('th', {}), group('Commands'), group('Research completed')),
-        row(['Minute', ...[0, 1].flatMap(() => r.players.map((p, n) => [label(p), n ? 'n' : 'n edge']))], 'th')),
-      el('tbody', {}, ...Array.from({ length: minutes + 1 }, (_, i) => row([String(i), ...cells(commands, i), ...cells(research, i)]))))))),
+      el('thead', {}, el('tr', { className: 'group' }, el('th', {}), group('Commands'), r.english ? group('Research completed') : null),
+        row(['Minute', ...(r.english ? [0, 1] : [0]).flatMap(() => r.players.map((p, n) => [label(p), n ? 'n' : 'n edge']))], 'th')),
+      el('tbody', {}, ...Array.from({ length: minutes + 1 }, (_, i) => row([String(i), ...cells(commands, i), ...(r.english ? cells(research, i) : [])]))))))),
   ];
 }
 
@@ -324,21 +332,23 @@ function commandTable(r) {
     [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')]), tag('Exact'));
 }
 
-const overview = (r) => [players(r), timeline(r), ...charts(r), commandTable(r)];
+const overview = (r) => [facts(r), players(r), timeline(r), ...charts(r), commandTable(r)];
 
 // ---- build orders -----------------------------------------------------------
 
 function buildOrders(r) {
   const kinds = ['Unit', 'Building', 'Research', 'Shipment', 'Age-up', 'Market'], on = new Set(kinds), holder = el('div', {});
   let limit = 10;
-  const line = (o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), el('span', { className: 'muted' }, o.kind),
+  const line = (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}, 'Reached'), el('span', {}, `✓ ${o.text}`)) : order(o));
+  const order = (o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), el('span', { className: 'muted' }, o.kind),
     el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.text), o.count > 1 ? ' ' : null, o.count > 1 ? el('span', { className: 'muted who' }, `${o.count} orders`) : null,
       o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null));
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
     const cells = r.players.map((p) => {
       const byMinute = Array.from({ length: minutes }, () => []);
-      for (const o of p.steps) {
+      const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
+      for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
         const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.at(-1);
         if (!slot || !on.has(o.kind)) continue;
         if (last && last.kind === o.kind && last.text === o.text && o.count) last.count += o.count; else slot.push({ ...o });
@@ -352,7 +362,7 @@ function buildOrders(r) {
   const range = el('select', { ariaLabel: 'Part of the game', onchange: (e) => { limit = Number(e.target.value); draw(); } },
     ...[[5, 'First 5 minutes'], [10, 'First 10 minutes'], [15, 'First 15 minutes'], [1e9, 'Whole game']].map(([v, text]) => el('option', { value: v, selected: v === limit }, text)));
   draw();
-  return [panel('Build orders', 'Times are when the order was given. ✓ and a time: confirmed by the game. Everything else is unverified: a click that failed and was repeated counts each time, so “14 orders” can mean far fewer units.', holder,
+  return [panel('Build orders', 'Times are when the order was given. ✓: confirmed by the game, with the time it finished. Everything else is unverified: a click that failed and was repeated counts each time, so “14 orders” can mean far fewer units.', holder,
     tag('Unverified'), el('div', { className: 'controls full' }, range, ...kinds.map((k) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }), k))))];
 }
 
@@ -587,10 +597,10 @@ function report(parsed, file) {
   $('actions').replaceChildren(el('button', { className: 'button', onclick: () => save(`${file.name.replace(/\.[^.]*$/, '')}.json`, 'application/json', parsed.full()) }, 'Export JSON'));
   tabs[0].click();
   const warnings = [...r.warnings];
-  if (!r.said.some((m) => / (AGE!|improvement complete\.)$/.test(m.text)) && r.end > 600000) {
-    warnings.push('No announcements in English were found, perhaps because the game ran in another language. Ages reached and completed orders cannot be confirmed for this replay.');
+  if (!r.english && (r.end > 600000 || r.players.some((p) => p.ages.length))) {
+    warnings.push('No messages in English were found, so the game probably ran in another language. Ages reached can still be confirmed, but completed research and arrived shipments cannot.');
   }
-  return [...warnings.map((w) => el('div', { className: 'warn' }, w)), facts(r), bar, page];
+  return [...warnings.map((w) => el('div', { className: 'warn' }, w)), bar, page];
 }
 
 // ---- opening a file ---------------------------------------------------------

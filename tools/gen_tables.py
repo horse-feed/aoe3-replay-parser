@@ -4,7 +4,7 @@
 
 DATA_DIR is what extract_game_data.py wrote for that build. Writes
 src/lookup/builds/bBUILD.rs, and with --web also web/names.json, the English
-names and unit classes on the demo page. Then add the build to src/lookup/builds/mod.rs.
+names, unit classes and age messages (of all extracted languages) on the demo page. Then add the build to src/lookup/builds/mod.rs.
 
 Files of older builds stay as they are: old replays need them.
 """
@@ -94,7 +94,14 @@ def web_names(data):
             name = "Ship"
         if name not in (None, "Building") and "UnitClass" in types | {"UnitClass" if name == "Livestock" else ""}:
             classes[e.get("name")] = name
-    both = {"units": names("protoy.xml", "unit"), "techs": names("techtreey.xml", "tech"), "classes": classes}
+    # "%s has reached the ... AGE!" in every language that was extracted, for Ages II to V.
+    ages = [set(), set(), set(), set()]
+    for path in sorted(data.glob("strings/*/stringtabley.xml")):
+        for s in ElementTree.parse(path).iter("string"):
+            symbol = re.fullmatch(r"cStringPlayersColonyReachedAge([2-5])", s.get("symbol") or "")
+            if symbol:
+                ages[int(symbol[1]) - 2].add(s.text.replace("\u00a0", " ").strip())
+    both = {"ages": [sorted(a) for a in ages], "units": names("protoy.xml", "unit"), "techs": names("techtreey.xml", "tech"), "classes": classes}
     return json.dumps(both, ensure_ascii=False, separators=(",", ":"), sort_keys=True).replace('","', '",\n"') + "\n"
 
 

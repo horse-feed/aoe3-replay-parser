@@ -44,6 +44,22 @@ def card_order(path):
     return names
 
 
+def revolt_decks(path):
+    """(nation or "", its cards): what a revolution puts in place of the deck."""
+    return [(nation, re.findall(r"<card[^>]*>\s*([^<\s]+)", body))
+            for nation, body in re.findall(r'<revoltdeck(?:\s+civ="([^"]*)")?\s*>(.*?)</revoltdeck>', read(path), re.S)]
+
+
+def revolutions(data):
+    """(technology, its nation, seconds it takes). The nation "-" goes back to the usual deck."""
+    found = []
+    for tech in ElementTree.parse(data / "techtreey.xml").getroot().iter("tech"):
+        nation, name = tech.findtext("revolutionciv"), tech.get("name") or ""
+        if nation or name.startswith("DEReturnMX") or any(f.text == "RevoltTech" for f in tech.iter("flag")):
+            found.append((name, "-" if name.startswith("DEReturnMX") else nation or "", int(float(tech.findtext("researchpoints") or 0))))
+    return found
+
+
 def tables(build, data):
     unit, abilities = None, []
     for m in re.finditer(r"<ability[^>]*>\s*(\w+)|<(\w+)>\s*(?=<ability[ >])", read(data / "abilities" / "abilities.xml")):
@@ -59,7 +75,12 @@ def tables(build, data):
            "pub static TABLES: Tables = Tables {", f"    build: {build},", "    abilities: &["]
     out += [f'        ("{a}", "{u}"),' for a, u in abilities] + ["    ],", "    powers: &["]
     out += [f'        "{p}",' for p in powers] + ["    ],", "    civs: &["]
-    out += [f'        "{c}",' for c in civs] + ["    ],", "    cards,", "};", ""]
+    out += [f'        "{c}",' for c in civs] + ["    ],", "    cards,", "    revolutions: &["]
+    out += [f'        ("{t}", "{nation}", {seconds}),' for t, nation, seconds in revolutions(data)] + ["    ],", "    revolt_decks: &["]
+    for c, stem in HOMECITY.items():
+        if (p := data / f"homecity{stem}.xml").exists():
+            out += [f'        ({c}, "{nation}", &[' + ", ".join(f'"{x}"' for x in cards) + "])," for nation, cards in revolt_decks(p)]
+    out += ["    ],", "};", ""]
     out += ["/// Lower-cased card name -> place in the order that shipment commands count in.",
             "fn cards(civ_id: u32) -> Option<&'static phf::Map<&'static str, u16>> {", "    Some(match civ_id {"]
     homes = {c: card_order(p) for c, stem in HOMECITY.items() if (p := data / f"homecity{stem}.xml").exists()}

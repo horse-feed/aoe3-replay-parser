@@ -10,21 +10,20 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="bar">
-  <strong>AoE3:DE replay analysis</strong>
-  <span id="status" role="status"></span>
-  <span id="actions"></span>
-  <label class="button primary">Open replay<input type="file" id="file" accept=".age3yrec,.age3Yrec"></label>
-</header>
+<input type="file" id="file" accept=".age3yrec,.age3Yrec" aria-label="Upload replay">
 <main>
-  <section id="intro">
-    <h1>Open an Age of Empires III: Definitive Edition replay</h1>
-    <p>Use <b>Open replay</b>, or drop an <code>.age3Yrec</code> file on this page. The file is read in your browser and is not uploaded.</p>
-    <p>Replays are in <code>Games\Age of Empires 3 DE\&lt;number&gt;\Savegame</code> in your user folder.</p>
-    <h2>Limitations</h2>
-    <p>For most actions, replays only record attempts to complete actions, and not whether the action succeeded. For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.</p>
-    <p>In the limited cases where we can be certain that something occurred, we indicate this with a ✓.</p>
-  </section>
+  <label id="intro" for="file">
+    <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+    <strong>Upload replay</strong>
+    <span>Click to choose an Age of Empires III: Definitive Edition replay, or drop it here.</span>
+    <span class="muted">Replays are in <code>Games\Age of Empires 3 DE\&lt;number&gt;\Savegame</code> in your user folder. The file is read in your browser and does not leave your computer.</span>
+    <span class="limits">
+      <b>Limitations</b>
+      <span>For most actions, replays only record attempts to complete actions, and not whether the action succeeded. For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.</span>
+      <span>In the limited cases where we can be certain that something occurred, we indicate this with a ✓.</span>
+    </span>
+  </label>
+  <p id="status" role="status"></p>
   <div id="report" hidden></div>
 </main>
 <div id="tip" hidden></div>

@@ -26,7 +26,9 @@ Entries of `age_ups` also have a `tech_name`.
 The demo page is now an analysis tool with tabs for the overview, build orders (with the
 decks and icons, drawn with the game's art), a map with playback, and an event log with CSV export. The map shows the game's ground,
 resources, treasures and buildings.
-Ages reached are recognized in all 15 languages of the game.
+Ages reached, completed research and arrived shipments are recognized in all 15 languages of the game.
+
+After a revolution, shipments get the names of the cards from the revolution's own deck. They had the names of the old deck.
 
 ## 0.1.0 (2026-12-22), spec 1.0.0
 

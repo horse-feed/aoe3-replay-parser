@@ -5,7 +5,7 @@
 //! home city file), not in the order the replay stores the deck. Checked against
 //! the "X Shipment has arrived" chat lines, which follow the command by 40 s.
 
-use crate::lookup::{federal_cards, hc_card_rank};
+use crate::lookup::{federal_cards, hc_card_rank, revolt_deck, revolution};
 use crate::types::{GameAction, Player, StartingPlayer};
 use std::collections::{HashMap, HashSet};
 
@@ -27,6 +27,9 @@ pub fn sorted_deck(build_number: u32, civ_id: u32, tech_ids: &[u32], card_names:
 ///
 /// Federal-state cards are a second list. Each state chosen on age-up, and some
 /// Mexican revolutions, add theirs to the end of it.
+///
+/// A revolution replaces the deck by a fixed one from the home city file, once it is
+/// complete: its research time after the last click on it. DEReturnMX* brings the deck back.
 pub fn resolve_shipment_cards(
     build_number: u32, players: &[Player], starting: &[StartingPlayer],
     techs: &HashMap<u32, String>, actions: &mut [GameAction],
@@ -46,6 +49,16 @@ pub fn resolve_shipment_cards(
         for t in p.techs.iter().filter(|t| t.researched) {
             federal.entry(p.slot_id).or_default().extend(federal_cards(&t.name));
             states.insert((p.slot_id, t.name.clone()));
+        }
+    }
+    // slot -> (time, nation), in order of time
+    let mut revolts: HashMap<u32, Vec<(u32, &'static str)>> = HashMap::new();
+    for a in actions.iter().filter(|a| a.command_id == 1) {
+        let name = a.details.get("tech_name").and_then(|v| v.as_str()).unwrap_or_default();
+        if let Some((nation, takes)) = revolution(build_number, name) {
+            let list = revolts.entry(a.player_slot_id).or_default();
+            list.retain(|r| r.1 != nation);
+            list.push((a.time + takes, nation));
         }
     }
     for action in actions.iter_mut() {
@@ -77,6 +90,13 @@ pub fn resolve_shipment_cards(
                     index.and_then(|i| {
                         let name = *federal.get(&slot)?.get(i)?;
                         let id = techs.iter().find(|(_, n)| *n == name)?.0;
+                        Some((*id, name.to_string()))
+                    })
+                } else if let Some((_, nation)) = revolts.get(&slot).and_then(|l| l.iter().rev().find(|r| r.0 <= action.time)).filter(|r| r.1 != "-") {
+                    let civ = players.iter().find(|p| p.slot_id == slot).map_or(0, |p| p.civ_id);
+                    index.and_then(|i| {
+                        let name = *revolt_deck(build_number, civ, nation)?.get(i)?;
+                        let id = techs.iter().find(|(_, n)| n.eq_ignore_ascii_case(name))?.0;
                         Some((*id, name.to_string()))
                     })
                 } else {

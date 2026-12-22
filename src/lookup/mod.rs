@@ -65,6 +65,20 @@ pub fn hc_card_rank(build_number: u32, civ_id: u32, card_name: &str) -> Option<u
     (builds::nearest(build_number).cards)(civ_id)?.get(card_name.to_ascii_lowercase().as_str()).copied()
 }
 
+/// The nation a revolution technology leads to ("-" for back home) and the milliseconds it takes.
+pub fn revolution(build_number: u32, tech: &str) -> Option<(&'static str, u32)> {
+    builds::nearest(build_number).revolutions.iter().find(|r| r.0 == tech).map(|r| (r.1, r.2 * 1000))
+}
+
+/// The cards a civ has after a revolution to this nation, in the order that shipment commands count in.
+pub fn revolt_deck(build_number: u32, civ_id: u32, nation: &str) -> Option<Vec<&'static str>> {
+    let decks = builds::nearest(build_number).revolt_decks;
+    let of = |n: &str| decks.iter().find(|d| d.0 == civ_id && d.1 == n);
+    let mut cards = of(nation).or_else(|| of(""))?.2.to_vec();
+    cards.sort_by_key(|c| hc_card_rank(build_number, civ_id, c).unwrap_or(u16::MAX));
+    Some(cards)
+}
+
 /// Name for a cmd 25 mode_id: its position in protounitcommands.xml.
 pub fn proto_command_name(id: u32) -> String {
     PROTO_COMMAND_MAP.get(&id).map(|s| s.to_string()).unwrap_or_else(|| format!("command_{}", id))

@@ -14,6 +14,10 @@ pub struct Tables {
     pub powers: &'static [&'static str],
     pub civs: &'static [&'static str],
     pub cards: fn(civ_id: u32) -> Option<&'static phf::Map<&'static str, u16>>,
+    /// (technology, nation, seconds it takes); the nation "-" goes back to the usual deck.
+    pub revolutions: &'static [(&'static str, &'static str, u32)],
+    /// (civ, nation or "" for all others, cards) that take the place of the deck.
+    pub revolt_decks: &'static [(u32, &'static str, &'static [&'static str])],
 }
 
 /// First and last build each table is used for, oldest first.

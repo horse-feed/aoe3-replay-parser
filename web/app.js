@@ -28,8 +28,8 @@ const wasm = WebAssembly.compileStreaming(load('aoe3_parser.wasm'))
   .catch(async () => WebAssembly.compile(await (await load('aoe3_parser.wasm')).arrayBuffer()));
 wasm.catch(() => {}); // reported when a file is opened
 const json = (file, empty) => load(file).then((r) => r.json()).catch(() => empty);
-const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {}), json('map.json', {})])
-  .then(([texts, cards, icons, map]) => ({ ...texts, cards, icons, map: { ground: {}, water: {}, objects: {}, ...map } }));
+const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {}), json('map.json', {}), json('messages.json', {})])
+  .then(([texts, cards, icons, map, frames]) => ({ ...texts, cards, icons, frames, map: { ground: {}, water: {}, objects: {}, ...map } }));
 
 /** A new instance per file, so that a crash or a large replay leaves nothing behind. */
 async function open(bytes) {
@@ -122,27 +122,50 @@ function agesReached(r, player) {
   return ages;
 }
 
+/** The name in "X improvement complete." or "X Shipment has arrived.", given the text around it. */
+const inside = (text, [before, after]) => (text.length > before.length + after.length && text.startsWith(before) && text.endsWith(after) ? text.slice(before.length, text.length - after.length) : null);
+const spaced = (text) => text.replace(/\s+/g, ' ').trim();
+
+/** The table of the game's messages in the language this game was recorded in, or null. */
+async function spoken(r) {
+  const texts = announcements(r).map((m) => spaced(m.text));
+  const fits = Object.entries(lookup.frames).map(([language, f]) => [texts.filter((t) => inside(t, f.done) || inside(t, f.shipped)).length, language]);
+  const [count, language] = fits.sort((a, b) => b[0] - a[0])[0] ?? [0];
+  return count ? json(`messages/${language}.json`, null) : null;
+}
+
 /**
- * Marks orders that the game reported as done. It tells the owner "X improvement
- * complete." and, for some cards, "X Shipment has arrived."; other orders stay unmarked.
+ * Marks research and shipments that the game reported as done. It tells their owner; research
+ * always, a shipment only if its card has a message, normally 40 s after the order.
  */
-function confirm(r, player, orders, ending) {
-  const mine = r.said.filter((m) => m.to_id === player.slot_id && m.text.endsWith(ending));
-  const used = new Set();
-  for (const o of orders) {
-    if (o.cancelled) continue;
-    const done = mine.find((m) => !used.has(m) && m.time >= o.time && m.text === o.text + ending);
-    if (done) { used.add(done); o.done = done.time; }
+function confirm(r, player, researches, shipments) {
+  const t = lookup.messages;
+  if (!t) return;
+  const cards = [];
+  for (const m of r.said) {
+    if (m.to_id !== player.slot_id) continue;
+    const text = spaced(m.text), research = t.research[inside(text, t.done)] ?? [], sent = [...t.cards[text] ?? [], ...t.shipments[inside(text, t.shipped)] ?? []];
+    const done = researches.filter((o) => !o.done && o.time <= m.time && research.includes(o.name)).at(-1);
+    if (done) done.done = m.time; else if (sent.length) cards.push([m.time, sent]);
   }
-  return orders;
+  const open = shipments.filter((o) => !o.cancelled), exact = (o, time) => Math.abs(time - o.time - 40000) <= 300;
+  const rest = cards.filter(([time, sent]) => {
+    const fit = open.filter((o) => !o.done && o.time <= time && sent.includes(o.card)), o = fit.find((q) => exact(q, time)) ?? fit.at(-1);
+    if (o) o.done = time;
+    return !o;
+  });
+  // The message is right where it names another card than the deck gave for an order exactly 40 s before.
+  for (const [time, sent] of rest) {
+    const fit = open.filter((o) => !o.done && exact(o, time));
+    if (fit.length === 1 && sent.length === 1) Object.assign(fit[0], { done: time, text: english('techs', sent[0]) }, cardOf(player, sent[0]).length ? { card: sent[0] } : {});
+  }
 }
 
 /** Works out everything the views share, once per replay. */
 function prepare(r) {
   r.said = announcements(r);
   r.end = r.duration_seconds * 1000;
-  // Research and shipments are matched by their English names.
-  r.english = r.said.some((m) => / (AGE!|improvement complete\.|Shipment has arrived\.)$/.test(m.text));
+  r.confirms = !!lookup.messages;
   r.players.sort((a, b) => a.team_id - b.team_id || a.slot_id - b.slot_id);
   const first = Math.min(Math.max(r.settings.starting_age_id ?? 0, 0), 4);
   for (const p of r.players) {
@@ -152,10 +175,10 @@ function prepare(r) {
     p.firstAge = p.ages.length ? p.ages[0].age - 1 : r.resumed_at_ms ? null : first;
     p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1 }));
     p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1 }));
-    p.cards = confirm(r, p, s.shipments.map((o) => {
+    p.cards = s.shipments.map((o) => {
       const place = String(o.card).match(/^(federal )?card #(\d+)$/);
       return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled };
-    }), ' Shipment has arrived.');
+    });
     const isAge = new Set(s.age_ups.map((a) => a.tech_name));
     const techs = new Map();
     for (const o of s.researches) {
@@ -163,7 +186,8 @@ function prepare(r) {
       const known = techs.get(o.tech_name);
       if (known) known.orders += 1; else techs.set(o.tech_name, { time: o.time, name: o.tech_name, text: english('techs', o.tech_name), orders: 1 });
     }
-    p.techs = confirm(r, p, [...techs.values()], ' improvement complete.');
+    p.techs = [...techs.values()];
+    confirm(r, p, p.techs, p.cards);
     p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
     p.commandCount = total(Object.values(p.commands));
@@ -190,7 +214,8 @@ function events(r) {
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
   for (const m of r.said) {
-    const personal = /^Your? |( improvement complete| Shipment has arrived)\.$/.test(m.text), id = `${m.time}|${m.text}|${personal ? m.to_id : ''}`;
+    const text = spaced(m.text), t = lookup.messages;
+    const personal = /^Your? /.test(text) || (t && (inside(text, t.done) || inside(text, t.shipped) || t.cards[text])), id = `${m.time}|${m.text}|${personal ? m.to_id : ''}`;
     if (seen.has(id)) continue; // stored once per player who sees it
     seen.add(id);
     list.push({ time: m.time, player: personal ? by.get(m.to_id) : null, kind: 'Game message', text: m.text, basis: '' });
@@ -234,16 +259,16 @@ function result(r, p) {
 function players(r) {
   const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : '');
   const group = (text, span, css = 'edge') => el('th', { colSpan: span, className: css }, text);
-  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.english ? [['Research done', 'n edge']] : []),
-    ['Commands/min', r.english ? 'n' : 'n edge'], ['Without control groups', 'n']];
+  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.confirms ? [['Research done', 'n edge']] : []),
+    ['Commands/min', r.confirms ? 'n' : 'n edge'], ['Without control groups', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
     p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
-    ...(r.english ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.english ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
+    ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.confirms ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
   ]));
   return panel('Players', '', el('div', { className: 'scroll wide' }, el('table', {},
-    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.english ? 3 : 2)), row(heads, 'th')),
+    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.confirms ? 3 : 2)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
 
@@ -312,13 +337,13 @@ function charts(r) {
   const group = (text) => el('th', { colSpan: r.players.length, className: 'edge' }, text);
   const cells = (series, i) => series.map((s, n) => [i < s.values.length ? String(s.values[i]) : '', n ? 'n' : 'n edge']);
   return [
-    el('div', { className: r.english ? 'two' : '' },
-      chart('Commands per minute', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`, innerWidth < 700 ? 360 : r.english ? 580 : 1190),
-      r.english ? chart('Research completed', 'Running total, without age-ups', research, (i) => `By ${i}:00`, innerWidth < 700 ? 360 : 580) : null),
+    el('div', { className: r.confirms ? 'two' : '' },
+      chart('Commands per minute', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`, innerWidth < 700 ? 360 : r.confirms ? 580 : 1190),
+      r.confirms ? chart('Research completed', 'Running total, without age-ups', research, (i) => `By ${i}:00`, innerWidth < 700 ? 360 : 580) : null),
     el('section', { className: 'panel' }, el('details', {}, el('summary', {}, 'Chart values by minute'), el('div', { className: 'scroll tall' }, el('table', {},
-      el('thead', {}, el('tr', { className: 'group' }, el('th', {}), group('Commands'), r.english ? group('Research completed') : null),
-        row(['Minute', ...(r.english ? [0, 1] : [0]).flatMap(() => r.players.map((p, n) => [label(p), n ? 'n' : 'n edge']))], 'th')),
-      el('tbody', {}, ...Array.from({ length: minutes + 1 }, (_, i) => row([String(i), ...cells(commands, i), ...(r.english ? cells(research, i) : [])]))))))),
+      el('thead', {}, el('tr', { className: 'group' }, el('th', {}), group('Commands'), r.confirms ? group('Research completed') : null),
+        row(['Minute', ...(r.confirms ? [0, 1] : [0]).flatMap(() => r.players.map((p, n) => [label(p), n ? 'n' : 'n edge']))], 'th')),
+      el('tbody', {}, ...Array.from({ length: minutes + 1 }, (_, i) => row([String(i), ...cells(commands, i), ...(r.confirms ? cells(research, i) : [])]))))))),
   ];
 }
 
@@ -650,7 +675,7 @@ function mapView(r) {
 
 // ---- event log --------------------------------------------------------------
 
-function save(name, type, text) {
+function download(name, type, text) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   el('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -668,7 +693,7 @@ function eventLog(r, file) {
   const csv = () => {
     // A leading quote keeps spreadsheets from running player text as a formula.
     const cell = (v) => `"${String(v).replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
-    save(`${file.name.replace(/\.[^.]*$/, '')}-events.csv`, 'text/csv', '\ufeff' + [['time_ms', 'time', 'player', 'type', 'event', 'note'], ...found.map((e) => [e.time, clock(e.time), e.player ? title(e.player) : '', e.kind, e.text, e.basis])].map((x) => x.map(cell).join(',')).join('\r\n'));
+    download(`${file.name.replace(/\.[^.]*$/, '')}-events.csv`, 'text/csv', '\ufeff' + [['time_ms', 'time', 'player', 'type', 'event', 'note'], ...found.map((e) => [e.time, clock(e.time), e.player ? title(e.player) : '', e.kind, e.text, e.basis])].map((x) => x.map(cell).join(',')).join('\r\n'));
   };
   draw();
   return [panel('Event log', '', holder, el('div', { className: 'controls' },
@@ -700,9 +725,11 @@ function report(parsed, file) {
     const next = tabs[(tabs.indexOf(document.activeElement) + move + tabs.length) % tabs.length];
     next.click(); next.focus();
   };
-  $('actions').replaceChildren(el('button', { className: 'button', onclick: () => save(`${file.name.replace(/\.[^.]*$/, '')}.json`, 'application/json', parsed.full()) }, 'Export JSON'));
+  const save = () => download(`${file.name.replace(/\.[^.]*$/, '')}.json`, 'application/json', parsed.full());
+  const top = el('div', { className: 'top' }, bar, el('span', { className: 'file', title: file.name }, file.name),
+    el('button', { className: 'button', onclick: save }, 'Export JSON'), el('button', { className: 'button', onclick: () => $('file').click() }, 'Open replay'));
   tabs[0].click();
-  return [...r.warnings.map((w) => el('div', { className: 'warn' }, w)), bar, page];
+  return [...r.warnings.map((w) => el('div', { className: 'warn' }, w)), top, page];
 }
 
 // ---- opening a file ---------------------------------------------------------
@@ -715,11 +742,12 @@ async function read(file) {
   try {
     lookup = await names;
     const parsed = await open(new Uint8Array(await file.arrayBuffer()));
+    lookup = { ...lookup, messages: await spoken(parsed.summary) };
     out.replaceChildren(...report(parsed, file));
     out.hidden = false;
     $('intro').hidden = true;
     scrollTo(0, 0);
-    status.textContent = file.name;
+    status.textContent = '';
   } catch (e) {
     console.error(e);
     status.textContent = `Could not read ${file.name}. Is it an Age of Empires III: Definitive Edition replay? (${e.message})`;

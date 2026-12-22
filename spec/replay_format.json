@@ -1,0 +1,1735 @@
+{
+  "title": "Age of Empires III: Definitive Edition replay format (.age3Yrec)",
+  "spec_version": "1.0.0",
+  "about": "Machine-readable layout. REPLAY_FORMAT.md is the companion for reading, with the evidence and the parts of the world state that this file leaves out. The repository tests decode replays with this file alone and compare the result with the parser.",
+  "builds": {
+    "verified": [
+      {"build": 234693, "replays": 2, "recorded": "2023-01 to 2023-02"},
+      {"build": 270052, "replays": 6, "recorded": "2023-06"},
+      {"build": 305820, "replays": 5, "recorded": "2023-10"},
+      {"build": 386756, "replays": 164, "recorded": "2024-02 to 2026-03"},
+      {"build": 608482, "replays": 1, "recorded": "2026-10", "note": "Studied earlier; the replay is no longer available for testing"},
+      {"build": 608630, "replays": 8, "recorded": "2026-11 to 2026-12"}
+    ],
+    "gaps": "No replay from builds 386757 to 608481 has been seen. A change dated 608482 may have come in anywhere in that gap.",
+    "changes": [
+      {"first_seen": 608482, "last_without": 386756, "what": "train: u32 0xFFFFFFFF added at the end of the payload", "command": 2},
+      {
+        "first_seen": 608482,
+        "last_without": 386756,
+        "what": "set_stance: payload grew from 8 to 12 bytes, with unit_proto_id at offset 4",
+        "command": 53
+      }
+    ],
+    "indices": "proto_id, tech_id, ability, power, AI prompt and native civ ids are positions in game data files that gain entries in the middle, so their meaning depends on the build even where the layout does not. Use the proto and tech tables stored in the replay.",
+    "newer": "For a build above the last one listed, expect new sizes. A wrong size shows up as a frame that does not end where the next one starts."
+  },
+  "conventions": {
+    "byte_order": "little",
+    "types": {
+      "u8": "1 byte",
+      "u16": "2 bytes",
+      "u32": "4 bytes",
+      "i32": "4 bytes, signed",
+      "f32": "4 bytes, IEEE 754",
+      "bytes": "`count` bytes",
+      "utf16": "`count` UTF-16LE code units",
+      "struct": "the layout named by `of`"
+    },
+    "count": "A number, or the name of an earlier field in the same record. Without it the field occurs once.",
+    "width": "Values per item, 1 if absent",
+    "if": {
+      "field+in": "present if that earlier field has one of these values",
+      "field+mask": "present if that earlier field has any of these bits",
+      "field+without": "present if that earlier field has none of these bits",
+      "next_bytes": "present if these bytes come next",
+      "more_data": "present unless the data ends here",
+      "build_min": "present from this build on",
+      "build_max": "present up to this build",
+      "scope": "A condition looks at earlier fields of the same record, and in a payload also at the fields of its prefix"
+    },
+    "seen": "Every value observed so far. A different value is worth reporting.",
+    "unknown_*": "Meaning not known; the number is the offset in the payload.",
+    "status": {"confirmed": "controlled test or full agreement across the replays", "unknown": "layout known, purpose not", "unseen": "no occurrence"}
+  },
+  "container": [
+    {"name": "magic", "type": "bytes", "count": 4, "doc": "ASCII \"l33t\""},
+    {"name": "size", "type": "u32", "doc": "Size of the unpacked data"},
+    {"name": "data", "type": "bytes", "count": "rest of file", "doc": "zlib stream. Everything below describes the unpacked data. Debug labels follow the stream and can be ignored"}
+  ],
+  "header": {
+    "rec_format_version": {"offset": 0, "type": "u32", "seen": [5], "doc": "The parser also accepts 3 and 4, which are untested"},
+    "resumed_at_ms": {"offset": 4, "type": "u32", "doc": "Game time at which a game resumed from a save starts, else 0"},
+    "viewpoint": {"offset": 30, "type": "u8"},
+    "version": {
+      "offset": {"3": "0x10B", "4": "0x111", "5": "0x111"},
+      "type": "u32 length, then UTF-16LE",
+      "doc": "\"<exe name> <build number> ...\", for example \"AoE3DE_s.exe 386756\""
+    }
+  },
+  "command_stream": {
+    "start": {
+      "marker": "9a99993d",
+      "first_frame_flags_at": 93,
+      "doc": "The first frame starts with its flags byte, 93 bytes after the start of the marker, and has no header. The marker bytes can also occur in map data: take the first one whose flags byte has all of 0x1F set and whose camera_direction starts with a unit vector."
+    },
+    "flares": "A map flare is a message whose text is four numbers, such as \"245.535873 -2.227120 194.351563 0\": x, y, z and one that was always 0.",
+    "end": "The data ends in the last frame: before leaving_count, or now and then right after a frame header.",
+    "time": "Game time is the sum of elapsed_ms. The parser leaves out the first frame (35 ms in single player, 100 ms in multiplayer), so its times are that much lower than the full sum.",
+    "frame_header": [
+      {"name": "unknown_0", "type": "u8", "seen": [1]},
+      {"name": "unknown_1", "type": "u32", "seen": [0]},
+      {"name": "unknown_5", "type": "u32", "seen": [0]},
+      {"name": "checksum_count", "type": "u32", "seen": [25]},
+      {"name": "checksums", "type": "u32", "count": "checksum_count"}
+    ],
+    "frame": [
+      {"name": "flags", "type": "u8", "enum": "frame_flags"},
+      {"name": "camera_x", "type": "f32", "if": {"field": "flags", "mask": "0x02"}, "doc": "Camera of the recording player, sent on change"},
+      {"name": "camera_y", "type": "f32", "if": {"field": "flags", "mask": "0x04"}},
+      {"name": "camera_z", "type": "f32", "if": {"field": "flags", "mask": "0x08"}},
+      {"name": "camera_direction", "type": "f32", "count": 9, "if": {"field": "flags", "mask": "0x10"}, "doc": "Forward, up and right unit vectors"},
+      {"name": "message_count", "type": "u32"},
+      {"name": "messages", "type": "struct", "of": "message", "count": "message_count"},
+      {"name": "elapsed_ms", "type": "u8", "doc": "Time since the last frame. The commands in this frame happen after it has passed"},
+      {"name": "command_count", "type": "u8", "if": {"field": "flags", "mask": "0x20", "without": "0x40"}},
+      {"name": "command_count", "type": "u32", "if": {"field": "flags", "mask": "0x40"}},
+      {"name": "commands", "type": "struct", "of": "command", "count": "command_count", "if": {"field": "flags", "mask": "0x60"}},
+      {"name": "selection_count", "type": "u8", "if": {"field": "flags", "mask": "0x80"}},
+      {"name": "selection", "type": "u32", "count": "selection_count", "if": {"field": "flags", "mask": "0x80"}, "doc": "Entities selected by the recording player"},
+      {"name": "leaving_count", "type": "u8", "if": {"more_data": true}, "doc": "Missing in the last frame, where the recording ends"},
+      {"name": "leaving_slots", "type": "u8", "count": "leaving_count", "if": {"more_data": true}, "doc": "Players leaving the game"}
+    ],
+    "message": [
+      {"name": "from_id", "type": "u32"},
+      {"name": "to_id", "type": "u32", "doc": "Slot of the player who sees it"},
+      {"name": "length", "type": "u32"},
+      {"name": "text", "type": "utf16", "count": "length"},
+      {"name": "unknown_end", "type": "u8"}
+    ],
+    "command": "command_prefix, then the payload of the command with that id"
+  },
+  "command_prefix": [
+    {"name": "unknown_a", "type": "u8", "seen": [1]},
+    {"name": "command_id", "type": "u32"},
+    {"name": "cancel_a", "type": "i32", "if": {"field": "command_id", "in": [14]}, "doc": "See command 14"},
+    {"name": "cancel_b", "type": "i32", "if": {"field": "command_id", "in": [14]}},
+    {"name": "cancel_c", "type": "i32", "if": {"field": "command_id", "in": [14]}},
+    {"name": "command_code", "type": "u8", "doc": "The command id again"},
+    {"name": "player_slot_id", "type": "u32"},
+    {"name": "unknown_c", "type": "u32", "count": 3},
+    {"name": "has_extra", "type": "u32"},
+    {"name": "extra", "type": "u32", "if": {"field": "has_extra", "in": [1]}},
+    {"name": "order_type", "type": "u32", "doc": "Decides whether two payloads have optional fields"},
+    {"name": "selected_count", "type": "u32", "doc": "At most 500"},
+    {"name": "selected_ids", "type": "u32", "count": "selected_count", "doc": "The units or building given the order"},
+    {"name": "position_count", "type": "u32"},
+    {"name": "positions", "type": "f32", "count": "position_count", "width": 3, "doc": "x, y, z of each position; the destination of a ground move is here"},
+    {"name": "flag_bytes", "type": "u32", "seen": [2, 4]},
+    {"name": "order_flags", "type": "bytes", "count": "flag_bytes", "doc": "Little-endian. 0x2 = queued with shift (commands 0, 3 and 12). The upper half depends on the command, see its `flags`"},
+    {"name": "unknown_d", "type": "bytes", "count": 1},
+    {"name": "unknown_e", "type": "bytes", "count": 16, "doc": "12 zero bytes, then FF FF FF FF"},
+    {"name": "ai_plan_id", "type": "i32", "doc": "AI plan that gave the order; -1 for humans"}
+  ],
+  "commands": [
+    {
+      "id": 0,
+      "name": "move",
+      "status": "confirmed",
+      "summary": "Move or act on an entity. Also sent, as a copy, right after set_gather_point with gather_point 0.",
+      "payload": [
+        {"name": "target_entity_id", "type": "u32", "doc": "0xFFFFFFFF for a move to a place on the ground"},
+        {"name": "unknown_4", "type": "f32", "doc": "0 in all but 70 of the moves seen. Those hold 2.5, 5, 8 or 15 and have order flag 0x00020000 set; perhaps a distance"},
+        {"name": "x", "type": "f32", "doc": "Where the target entity is. All -1.0 for a ground move, whose destination is the entry in the prefix field `positions`"},
+        {"name": "y", "type": "f32"},
+        {"name": "z", "type": "f32"},
+        {"name": "unknown_20", "type": "f32", "seen": [1.0]},
+        {"name": "unknown_24", "type": "i32", "seen": [-1]},
+        {"name": "unknown_28", "type": "i32", "seen": [-1]}
+      ],
+      "flags": {"0x00040000": "attack-move", "0x00010000": "patrol", "0x00020000": "unknown; set whenever unknown_4 is not 0"},
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01000000000002000000ffffffffffffffff0300000001000000020000000000000001000000fa0100000000000004000000a500020000000000000000000000000000ffffffff0a0000001301040000000000000080bf000080bf000080bf0000803fffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": 10,
+            "command_code": 0,
+            "command_id": 0,
+            "extra": 2,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a5000200",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [506],
+            "target_entity_id": 262419,
+            "unknown_20": 1.0,
+            "unknown_24": -1,
+            "unknown_28": -1,
+            "unknown_4": 0.0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": -1.0,
+            "y": -1.0,
+            "z": -1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "name": "research",
+      "status": "confirmed",
+      "summary": "Research a tech. Includes age-ups, politicians and revolutions.",
+      "payload": [{"name": "tech_id", "type": "u32", "doc": "Index into the tech table"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01010000000101000000ffffffffffffffff0300000001000000010000000000000001000000e70000000000000004000000a100010000000000000000000000000000ffffffffffffffffb9050000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 1,
+            "command_id": 1,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000100",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [231],
+            "tech_id": 1465,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "train",
+      "status": "confirmed",
+      "summary": "Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.",
+      "payload": [
+        {"name": "proto_id", "type": "u32", "doc": "Unit type; 0xFFFFFFFF = home city shipment"},
+        {"name": "card_index", "type": "u32", "doc": "Shipments only: position in the chosen deck, sorted by card age and then by position in the home city file of that build. Not the stored deck order"},
+        {"name": "unknown_8", "type": "u8", "seen": [255]},
+        {"name": "count", "type": "u8", "doc": "Units ordered by this click: 1, or 5 with shift held"},
+        {"name": "unknown_10", "type": "u32", "seen": [4294967295]},
+        {"name": "federal_card", "type": "u16", "if": {"field": "order_type", "in": [0, 2]}, "doc": "1 = card_index counts within the cards added by federal states (United States, Mexicans), not the deck"},
+        {"name": "trailer", "type": "u32", "if": {"next_bytes": "ffffffff"}, "doc": "Present in builds 608482 and later. The first build that has it is unknown, so test for the bytes: another command would start with 01"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01020000000202000000ffffffffffffffff0300000001000000020000000000000001000000e20000000000000004000000a100010000000000000000000000000000ffffffff020000006a040000ffffffffff01ffffffff0000ffffffff",
+          "decoded": {
+            "ai_plan_id": 2,
+            "card_index": 4294967295,
+            "command_code": 2,
+            "command_id": 2,
+            "count": 1,
+            "extra": 2,
+            "federal_card": 0,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000100",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "proto_id": 1130,
+            "selected_count": 1,
+            "selected_ids": [226],
+            "trailer": 4294967295,
+            "unknown_10": 4294967295,
+            "unknown_8": 255,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        },
+        {
+          "build": 386756,
+          "bytes": "01020000000202000000ffffffffffffffff03000000010000000200000000000000010000001b0100000000000004000000a100010000000000000000000000000000ffffffff050000001c010000ffffffffff01ffffffff0000",
+          "decoded": {
+            "ai_plan_id": 5,
+            "card_index": 4294967295,
+            "command_code": 2,
+            "command_id": 2,
+            "count": 1,
+            "extra": 2,
+            "federal_card": 0,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000100",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "proto_id": 284,
+            "selected_count": 1,
+            "selected_ids": [283],
+            "unknown_10": 4294967295,
+            "unknown_8": 255,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "train_build",
+      "status": "confirmed",
+      "summary": "Place a building.",
+      "payload": [
+        {"name": "proto_id", "type": "u32", "doc": "Building type"},
+        {"name": "x", "type": "f32", "doc": "Where it is placed"},
+        {"name": "y", "type": "f32"},
+        {"name": "z", "type": "f32"},
+        {"name": "facing_x", "type": "f32", "doc": "Unit vector, (0, 0, -1) unless rotated or on a wall"},
+        {"name": "facing_y", "type": "f32"},
+        {"name": "facing_z", "type": "f32"},
+        {"name": "unknown_28", "type": "u32", "seen": [4294967295]},
+        {"name": "unknown_32", "type": "u32", "seen": [4294967295]},
+        {"name": "socket_type", "type": "u32", "doc": "Trading Posts only: 17 = trade route, 18 = native settlement; else 0xFFFFFFFF"},
+        {"name": "socket_id", "type": "u32", "doc": "Trade route number, or the civ id of the natives"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01030000000302000000ffffffffffffffff0300000001000000020000000000000001000000fa0100000000000004000000a500000000000000000000000000000000ffffffff0a0000000305000000009442000080bf000078430000008000000080000080bfffffffffffffffffffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": 10,
+            "command_code": 3,
+            "command_id": 3,
+            "extra": 2,
+            "facing_x": -0.0,
+            "facing_y": -0.0,
+            "facing_z": -1.0,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a5000000",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "proto_id": 1283,
+            "selected_count": 1,
+            "selected_ids": [506],
+            "socket_id": 4294967295,
+            "socket_type": 4294967295,
+            "unknown_28": 4294967295,
+            "unknown_32": 4294967295,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": 74.0,
+            "y": -1.0,
+            "z": 248.0
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "set_gather_point",
+      "status": "confirmed",
+      "summary": "Set where a building sends what it makes.",
+      "payload": [
+        {"name": "x", "type": "f32", "doc": "The point; all -1.0 when aimed at an entity"},
+        {"name": "y", "type": "f32"},
+        {"name": "z", "type": "f32"},
+        {"name": "interact_subtype", "type": "u32", "enum": "gather_point"},
+        {"name": "target_flag", "type": "i32", "doc": "-2 = a place, 0 = an entity, -1 = the \"Economy Gather Point\" game option, sent by each human as a multiplayer game starts"},
+        {"name": "target_entity", "type": "u32", "doc": "0xFFFFFFFF = none"},
+        {"name": "interact_mode", "type": "u8", "doc": "3, except for the game option: 0 = off, 1 = all buildings, 2 = only Town Centers"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01040000000401000000ffffffffffffffff0300000001000000010000000000000001000000e90000000000000002000000a10000000000000000000000000000ffffffffffffffff000080bf000080bf000080bf00000000000000000d01000003",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 4,
+            "command_id": 4,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "interact_mode": 3,
+            "interact_subtype": 0,
+            "order_flags": "a100",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [233],
+            "target_entity": 269,
+            "target_flag": 0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": -1.0,
+            "y": -1.0,
+            "z": -1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "unknown_6",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [{"name": "unknown_0", "type": "bytes", "count": 36}],
+      "seen_in_builds": []
+    },
+    {
+      "id": 7,
+      "name": "delete",
+      "status": "confirmed",
+      "summary": "Delete the selected units or building.",
+      "payload": [{"name": "flag", "type": "u8"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01070000000701000000ffffffffffffffff0300000001000000010000000000000001000000170104000000000004000000b100000000000000000000000000000000ffffffffffffffff00",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 7,
+            "command_id": 7,
+            "extra": 1,
+            "flag": 0,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "b1000000",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [262423],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "stop",
+      "status": "confirmed",
+      "summary": "Stop.",
+      "payload": [],
+      "seen_in_builds": [386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01090000000902000000ffffffffffffffff0300000001000000020000000000000001000000f80100000000000002000000a50000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 9,
+            "command_id": 9,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "a500",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [504],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "ability",
+      "status": "confirmed",
+      "summary": "Use an ability.",
+      "payload": [
+        {"name": "command_index", "type": "u32", "doc": "Position of the ability in abilities.xml, one list for all civs, different per build"},
+        {"name": "x", "type": "f32", "doc": "Target place"},
+        {"name": "y", "type": "f32"},
+        {"name": "z", "type": "f32"},
+        {"name": "x_copy", "type": "f32", "doc": "Always equal to the target place"},
+        {"name": "y_copy", "type": "f32"},
+        {"name": "z_copy", "type": "f32"},
+        {"name": "target_entity_id", "type": "u32", "doc": "0xFFFFFFFF = none"},
+        {"name": "power_id", "type": "u32", "doc": "Position in powers.xml; set only by AI players, else 0xFFFFFFFF"},
+        {"name": "unknown_36", "type": "u8", "seen": [0, 1], "if": {"field": "order_type", "in": [0]}}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "010c0000000c02000000ffffffffffffffff0300000001000000020000000000000001000000b801000001000000a0970643b1912440df73364304000000a500000000000000000000000000000000ffffffff0d00000079000000a0970643b1912440df733643a0970643b1912440df733643050400002100000001",
+          "decoded": {
+            "ai_plan_id": 13,
+            "command_code": 12,
+            "command_id": 12,
+            "command_index": 121,
+            "extra": 2,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a5000000",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 1,
+            "positions": [134.59228515625, 2.571392297744751, 182.45262145996094],
+            "power_id": 33,
+            "selected_count": 1,
+            "selected_ids": [440],
+            "target_entity_id": 1029,
+            "unknown_36": 1,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": 134.59228515625,
+            "x_copy": 134.59228515625,
+            "y": 2.571392297744751,
+            "y_copy": 2.571392297744751,
+            "z": 182.45262145996094,
+            "z_copy": 182.45262145996094
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "market_trade",
+      "status": "confirmed",
+      "summary": "Buy or sell at the market.",
+      "payload": [
+        {"name": "resource_type", "type": "u32", "enum": "resource"},
+        {"name": "unknown_4", "type": "u32"},
+        {"name": "amount", "type": "f32", "doc": "Positive = buy, negative = sell"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "010d0000000d01000000ffffffffffffffff0300000001000000010000000300000001000000010000000000000002000000a10000000000000000000000000000ffffffffffffffff02000000000000000000c842",
+          "decoded": {
+            "ai_plan_id": -1,
+            "amount": 100.0,
+            "command_code": 13,
+            "command_id": 13,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "a100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "resource_type": 2,
+            "selected_count": 1,
+            "selected_ids": [1],
+            "unknown_4": 0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "cancel",
+      "status": "confirmed",
+      "summary": "Cancel a shipment, or eject garrisoned units. It has no payload: the three words come early in the prefix.",
+      "payload": [],
+      "flags": {"0x00040000": "shipment cancel: cancel_a is the id of the queued item, cancel_b the card_index"},
+      "notes": [
+        "Without the shipment flag and cancel_a = -1: eject everyone from the selected building.",
+        "Without the shipment flag and any other cancel_a: eject the selected unit from building cancel_a."
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "010e00000058010000ffffffffffffffff0e01000000ffffffffffffffff0300000001000000010000000000000001000000150104000000000004000000b100000000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "cancel_a": 344,
+            "cancel_b": -1,
+            "cancel_c": -1,
+            "command_code": 14,
+            "command_id": 14,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "b1000000",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [262421],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "resign",
+      "status": "confirmed",
+      "summary": "Resign.",
+      "payload": [
+        {"name": "unknown_0", "type": "u32"},
+        {"name": "resign_slot_id", "type": "u32", "doc": "Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player. Use player_slot_id"},
+        {"name": "unknown_8", "type": "bytes", "count": 5}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01100000001001000000ffffffffffffffff03000000010000000100000003000000000000000000000002000000810000000000000000000000000000ffffffffffffffff01000000ffffffffffffffff00",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 16,
+            "command_id": 16,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "resign_slot_id": 4294967295,
+            "selected_count": 0,
+            "selected_ids": [],
+            "unknown_0": 1,
+            "unknown_8": "ffffffff00",
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "garrison",
+      "status": "confirmed",
+      "summary": "Garrison the selected units.",
+      "payload": [{"name": "target_entity_id", "type": "u32"}],
+      "seen_in_builds": [386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01120000001201000000ffffffffffffffff0300000001000000010000000000000005000000ec0138005105080044040c00600504005f0504000000000002000000a50000000000000000000000000000ffffffffffffffff6d010000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 18,
+            "command_id": 18,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "a500",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 5,
+            "selected_ids": [3670508, 525649, 787524, 263520, 263519],
+            "target_entity_id": 365,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "tribute",
+      "status": "confirmed",
+      "summary": "Send resources to another player.",
+      "payload": [
+        {"name": "resource_type", "type": "u32", "enum": "resource"},
+        {"name": "recipient_slot", "type": "u32"},
+        {"name": "amount", "type": "f32"},
+        {"name": "tax_amount", "type": "f32"},
+        {"name": "flag", "type": "u8", "seen": [1]}
+      ],
+      "seen_in_builds": [386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01130000001303000000ffffffffffffffff030000000000000004000000000000000000000002000000a10000000000000000000000000000ffffffffffffffff00000000050000000000da42f828744101",
+          "decoded": {
+            "ai_plan_id": -1,
+            "amount": 109.0,
+            "command_code": 19,
+            "command_id": 19,
+            "flag": 1,
+            "flag_bytes": 2,
+            "has_extra": 0,
+            "order_flags": "a100",
+            "order_type": 4,
+            "player_slot_id": 3,
+            "position_count": 0,
+            "positions": [],
+            "recipient_slot": 5,
+            "resource_type": 0,
+            "selected_count": 0,
+            "selected_ids": [],
+            "tax_amount": 15.260002136230469,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "wall_to_gate_transform",
+      "status": "confirmed",
+      "summary": "Turn a wall section into a gate.",
+      "payload": [
+        {"name": "target_proto_id", "type": "u32", "seen": [482]},
+        {"name": "transform_flag", "type": "u8", "seen": [1]},
+        {"name": "extra_flag", "type": "u8", "seen": [1]}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01170000001701000000ffffffffffffffff03000000010000000100000000000000010000005c040c000000000002000000810000000000000000000000000000ffffffffffffffffe20100000101",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 23,
+            "command_id": 23,
+            "extra": 1,
+            "extra_flag": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [787548],
+            "target_proto_id": 482,
+            "transform_flag": 1,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "unknown_24",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [{"name": "unknown_0", "type": "bytes", "count": 12}],
+      "seen_in_builds": []
+    },
+    {
+      "id": 25,
+      "name": "change_mode",
+      "status": "confirmed",
+      "summary": "Switch a building or unit mode: ceremonies, shrines, factories and the like.",
+      "payload": [
+        {"name": "prefix", "type": "u16", "doc": "0xFFFF for humans. AI players also send 0x01FF, with no mode"},
+        {"name": "mode_id", "type": "i32", "doc": "Position in protounitcommands.xml; only appended to between builds. -1 with prefix 0x01FF"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01190000001902000000ffffffffffffffff0300000001000000020000000000000001000000930104000000000002000000a10000000000000000000000000000ffffffffffffffff01ffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 25,
+            "command_id": 25,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "mode_id": -1,
+            "order_flags": "a100",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "prefix": 65281,
+            "selected_count": 1,
+            "selected_ids": [262547],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "unknown_26",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [{"name": "unknown_0", "type": "bytes", "count": 4}],
+      "seen_in_builds": []
+    },
+    {
+      "id": 34,
+      "name": "town_bell",
+      "status": "confirmed",
+      "summary": "Ring the town bell.",
+      "payload": [],
+      "flags": {"0x00010000": "bell on, villagers garrison", "0x00020000": "bell off, back to work"},
+      "seen_in_builds": [270052, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01220000002201000000ffffffffffffffff0300000001000000010000000000000001000000e90000000000000004000000a100010000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 34,
+            "command_id": 34,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000100",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [233],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "auto_scout",
+      "status": "confirmed",
+      "summary": "Turn on auto-scouting.",
+      "payload": [{"name": "unknown_0", "type": "u32"}],
+      "seen_in_builds": [386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01230000002302000000ffffffffffffffff0300000001000000020000000000000001000000b801000001000000008094430000803f0080944302000000810000000000000000000000000000ffffffffffffffffad010000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 35,
+            "command_id": 35,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 1,
+            "positions": [297.0, 1.0, 297.0],
+            "selected_count": 1,
+            "selected_ids": [440],
+            "unknown_0": 429,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "control_group",
+      "status": "confirmed",
+      "summary": "Assign or select a control group.",
+      "payload": [{"name": "action_type", "type": "u8", "doc": "1 = assign, 0 = select"}, {"name": "group", "type": "u32"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01250000002501000000ffffffffffffffff0300000001000000010000000000000001000000760100000000000002000000890000000000000000000000000000ffffffffffffffff0101000000",
+          "decoded": {
+            "action_type": 1,
+            "ai_plan_id": -1,
+            "command_code": 37,
+            "command_id": 37,
+            "extra": 1,
+            "flag_bytes": 2,
+            "group": 1,
+            "has_extra": 1,
+            "order_flags": "8900",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [374],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "ai_chat",
+      "status": "confirmed",
+      "summary": "An AI player sends a chat line; one command per recipient.",
+      "payload": [
+        {"name": "unknown_0", "type": "u32", "seen": [3]},
+        {"name": "unknown_4", "type": "u32", "seen": [0]},
+        {"name": "unknown_8", "type": "u32", "seen": [0]},
+        {"name": "unknown_12", "type": "i32", "seen": [-1]},
+        {"name": "unknown_16", "type": "u32", "seen": [0]},
+        {"name": "prompt_id", "type": "u32", "doc": "Order of first appearance of the tag name in chatsets.xml, different per build"},
+        {"name": "unknown_24", "type": "u32", "seen": [0]},
+        {"name": "unknown_28", "type": "u32", "seen": [0]},
+        {"name": "has_position", "type": "u8"},
+        {"name": "x", "type": "f32", "doc": "Uninitialized memory unless has_position is 1"},
+        {"name": "y", "type": "f32"},
+        {"name": "z", "type": "f32"}
+      ],
+      "seen_in_builds": [386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01290000002902000000ffffffffffffffff0300000001000000020000000300000001000000010000000000000002000000810000000000000000000000000000ffffffffffffffff030000000000000000000000ffffffff00000000c00000000000000000000000006500200062006c006f007700",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 41,
+            "command_id": 41,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "has_position": 0,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "prompt_id": 192,
+            "selected_count": 1,
+            "selected_ids": [1],
+            "unknown_0": 3,
+            "unknown_12": -1,
+            "unknown_16": 0,
+            "unknown_24": 0,
+            "unknown_28": 0,
+            "unknown_4": 0,
+            "unknown_8": 0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": 2.9388774082006156e-39,
+            "y": 9.918370912312555e-39,
+            "z": 1.0928579586930494e-38
+          }
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "cheat",
+      "status": "confirmed",
+      "summary": "A cheat code was entered. Single player only.",
+      "payload": [{"name": "cheat_id", "type": "u32", "enum": "cheat"}, {"name": "unknown_b", "type": "u32", "doc": "2 from slot 1, 1 from slot 0"}],
+      "seen_in_builds": [386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "012c0000002c01000000ffffffffffffffff0300000001000000010000000300000001000000010000000000000002000000810000000000000000000000000000ffffffffffffffff0600000002000000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "cheat_id": 6,
+            "command_code": 44,
+            "command_id": 44,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [1],
+            "unknown_a": 1,
+            "unknown_b": 2,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "production_queue",
+      "status": "confirmed",
+      "summary": "Cancel a queued item or toggle autoqueue, at the selected building.",
+      "payload": [
+        {"name": "payload_a", "type": "u32", "doc": "Rises through the game; probably the id of the queued item"},
+        {"name": "payload_b", "type": "u32", "doc": "0xFFFFFFFF = item cancelled; equal to payload_a = autoqueue toggled, which rests on one test"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "012e0000002e01000000ffffffffffffffff0300000001000000010000000000000001000000e90000000000000002000000a10000000000000000000000000000ffffffffffffffff6f060000ffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 46,
+            "command_id": 46,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "a100",
+            "order_type": 0,
+            "payload_a": 1647,
+            "payload_b": 4294967295,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [233],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "ransom_confirm",
+      "status": "confirmed",
+      "summary": "The ransom of an explorer went through. Follows trigger_ability 54.",
+      "payload": [
+        {"name": "tc_entity_id", "type": "u32", "doc": "Town Center where the explorer returns"},
+        {"name": "killer_entity_id", "type": "u32"},
+        {"name": "killer_slot", "type": "u8"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01300000003004000000ffffffffffffffff03000000010000000400000003000000000000000000000002000000810000000000000000000000000000fffffffffffffffffa0000000e12300001",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 48,
+            "command_id": 48,
+            "extra": 4,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "killer_entity_id": 3150350,
+            "killer_slot": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 4,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 0,
+            "selected_ids": [],
+            "tc_entity_id": 250,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "name": "set_stance",
+      "status": "confirmed",
+      "summary": "Set the stance or formation of units.",
+      "payload": [
+        {"name": "stance_id", "type": "u32", "enum": "stance"},
+        {"name": "unknown_4", "type": "u32", "if": {"build_max": 608481}, "doc": "Uninitialized memory"},
+        {"name": "unit_proto_id", "type": "u32", "if": {"build_min": 608482}, "doc": "Type of the selected unit"},
+        {"name": "unknown_8", "type": "u32", "if": {"build_min": 608482}, "doc": "Uninitialized memory"}
+      ],
+      "notes": [
+        "The build where the payload grew from 8 to 12 bytes lies somewhere from 386757 to 608482. For a build in that gap, take 12 bytes only if a plausible command starts at +12 and not at +8."
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01350000003501000000ffffffffffffffff03000000010000000100000000000000010000006e01000000000000040000008500020000000000000000000000000000ffffffffffffffff040000002001000000000000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 53,
+            "command_id": 53,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "85000200",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [366],
+            "stance_id": 4,
+            "unit_proto_id": 288,
+            "unknown_8": 0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        },
+        {
+          "build": 386756,
+          "bytes": "01350000003502000000ffffffffffffffff03000000010000000200000000000000010000009f00000000000000040000008500020000000000000000000000000000ffffffffffffffff070000000000803f",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 53,
+            "command_id": 53,
+            "extra": 2,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "85000200",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [159],
+            "stance_id": 7,
+            "unknown_4": 1065353216,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "name": "set_trade_route_resource",
+      "status": "confirmed",
+      "summary": "Choose what a trade route Trading Post receives.",
+      "payload": [
+        {"name": "tp_entity_id", "type": "u16", "doc": "The Trading Post"},
+        {"name": "tp_slot_offset", "type": "u16", "doc": "4 x its slot in a per-player building array"},
+        {"name": "unknown_4", "type": "u32", "seen": [0]},
+        {"name": "crate_proto_id", "type": "u16", "doc": "Type of the crate it will get"},
+        {"name": "unknown_10", "type": "u16", "seen": [0]}
+      ],
+      "seen_in_builds": [270052, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01390000003901000000ffffffffffffffff03000000010000000100000003000000010000000100000000000000040000008300000000000000000000000000000000ffffffffffffffff5e0504000000000037060000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 57,
+            "command_id": 57,
+            "crate_proto_id": 1591,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "83000000",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [1],
+            "tp_entity_id": 1374,
+            "tp_slot_offset": 4,
+            "unknown_10": 0,
+            "unknown_4": 0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "name": "auto_repair",
+      "status": "confirmed",
+      "summary": "Turn on auto-repair. The game turns it off without a command.",
+      "payload": [{"name": "entity_id", "type": "u32", "doc": "The building"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "013a0000003a01000000ffffffffffffffff03000000010000000100000003000000000000000000000002000000810000000000000000000000000000ffffffffffffffff7a121000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 58,
+            "command_id": 58,
+            "entity_id": 1053306,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 0,
+            "selected_ids": [],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "name": "set_shipment_point",
+      "status": "confirmed",
+      "summary": "Set where shipments arrive.",
+      "payload": [{"name": "entity_id", "type": "u32", "doc": "The building"}, {"name": "shipment_type", "type": "u32", "enum": "shipment_type"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "013d0000003d03000000ffffffffffffffff0300000001000000030000000300000001000000030000000000000002000000810000000000000000000000000000ffffffffffffffffca00000002000000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 61,
+            "command_id": 61,
+            "entity_id": 202,
+            "extra": 3,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 3,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [3],
+            "shipment_type": 2,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "name": "trigger_ability",
+      "status": "confirmed",
+      "summary": "Use a building ability such as ransom or levy.",
+      "payload": [{"name": "ability_id", "type": "u32", "enum": "triggered_ability"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "013e0000003e01000000ffffffffffffffff0300000001000000010000000000000001000000580100000000000004000000a100010000000000000000000000000000ffffffffffffffff46000000",
+          "decoded": {
+            "ability_id": 70,
+            "ai_plan_id": -1,
+            "command_code": 62,
+            "command_id": 62,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000100",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [344],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "name": "triggered_spawn",
+      "status": "confirmed",
+      "summary": "What a trigger_ability produced.",
+      "payload": [
+        {"name": "proto_id", "type": "u32"},
+        {"name": "entity_id", "type": "u32", "doc": "Usually the building that did it"},
+        {"name": "civ_group", "type": "u32", "doc": "1 United States, 4 Asian, 5 Hausa, 6 European"},
+        {"name": "modifier_id", "type": "u32", "doc": "The ability_id behind it"}
+      ],
+      "seen_in_builds": [234693, 270052, 305820, 386756],
+      "examples": [
+        {
+          "build": 386756,
+          "bytes": "013f0000003f02000000ffffffffffffffff0300000001000000020000000300000001000000020000000000000002000000810000000000000000000000000000ffffffffffffffff560100009e0000000600000046000000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "civ_group": 6,
+            "command_code": 63,
+            "command_id": 63,
+            "entity_id": 158,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "modifier_id": 70,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "proto_id": 342,
+            "selected_count": 1,
+            "selected_ids": [2],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "name": "unknown_64",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [],
+      "seen_in_builds": []
+    },
+    {
+      "id": 65,
+      "name": "unknown_65",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [{"name": "unknown_0", "type": "bytes", "count": 4}],
+      "seen_in_builds": []
+    },
+    {
+      "id": 66,
+      "name": "deck_select",
+      "status": "confirmed",
+      "summary": "Choose a home city deck.",
+      "payload": [{"name": "deck_id", "type": "u32"}, {"name": "card_id", "type": "u32", "doc": "Tech id of a card, 0xFFFFFFFF = none"}],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01420000004202000000ffffffffffffffff0300000001000000020000000200000001000000020000000000000004000000a100000000000000000000000000000000ffffffffffffffff00000000d6070000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "card_id": 2006,
+            "command_code": 66,
+            "command_id": 66,
+            "deck_id": 0,
+            "extra": 2,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000000",
+            "order_type": 2,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [2],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "name": "unknown_67",
+      "status": "unknown",
+      "summary": "A place on the map, purpose unknown. Not the map flare, which is a chat message. Multiplayer only.",
+      "payload": [{"name": "x", "type": "f32", "doc": "A place on the ground"}, {"name": "y", "type": "f32"}, {"name": "z", "type": "f32"}],
+      "seen_in_builds": [234693, 386756],
+      "examples": [
+        {
+          "build": 386756,
+          "bytes": "01430000004301000000ffffffffffffffff030000000100000001000000030000000000000000000000040000008100010000000000000000000000000000ffffffffffffffff341e82430016763eb6eec142",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 67,
+            "command_id": 67,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "81000100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 0,
+            "selected_ids": [],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": 260.2359619140625,
+            "y": 0.24031829833984375,
+            "z": 96.96623229980469
+          }
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "name": "sell_livestock",
+      "status": "confirmed",
+      "summary": "Sell livestock.",
+      "payload": [{"name": "unknown_0", "type": "u32"}],
+      "seen_in_builds": [305820, 386756],
+      "examples": [
+        {
+          "build": 386756,
+          "bytes": "01470000004702000000ffffffffffffffff03000000010000000200000000000000010000005f0300000000000002000000a10000000000000000000000000000ffffffffffffffff01000000",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 71,
+            "command_id": 71,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "a100",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [863],
+            "unknown_0": 1,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 72,
+      "name": "chaos_ability_tokens",
+      "status": "confirmed",
+      "summary": "Two in a row follow the Chaos ability of Hausa and Ethiopians.",
+      "payload": [
+        {"name": "effect_code", "type": "u32", "seen": [44]},
+        {"name": "entity_id", "type": "u32", "doc": "The spawned token"},
+        {"name": "unknown_id", "type": "u32", "doc": "Constant per player and game"},
+        {"name": "unknown_12", "type": "f32", "seen": [-1.0]}
+      ],
+      "seen_in_builds": [305820, 386756],
+      "examples": [
+        {
+          "build": 386756,
+          "bytes": "01480000004802000000ffffffffffffffff03000000010000000200000000000000010000005f0310000000000002000000810000000000000000000000000000ffffffffffffffff2c000000090b0000c3000000000080bf",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 72,
+            "command_id": 72,
+            "effect_code": 44,
+            "entity_id": 2825,
+            "extra": 2,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 0,
+            "player_slot_id": 2,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [1049439],
+            "unknown_12": -1.0,
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "unknown_id": 195
+          }
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "name": "unknown_73",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [],
+      "seen_in_builds": []
+    },
+    {
+      "id": 79,
+      "name": "build_tp_socket",
+      "status": "confirmed",
+      "summary": "Build a Trading Post without the explorer.",
+      "payload": [],
+      "seen_in_builds": [234693, 270052, 386756],
+      "examples": [
+        {
+          "build": 386756,
+          "bytes": "014f0000004f01000000ffffffffffffffff03000000010000000100000000000000010000000d00000000000000040000008100000000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 79,
+            "command_id": 79,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "81000000",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [13],
+            "unknown_a": 1,
+            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 80,
+      "name": "unknown_80",
+      "status": "unseen",
+      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "payload": [{"name": "unknown_0", "type": "bytes", "count": 8}],
+      "seen_in_builds": []
+    }
+  ],
+  "enums": {
+    "frame_flags": {
+      "0x01": "always set",
+      "0x02": "camera x",
+      "0x04": "camera y",
+      "0x08": "camera z",
+      "0x10": "camera direction",
+      "0x20": "commands, u8 count",
+      "0x40": "commands, u32 count",
+      "0x80": "selection"
+    },
+    "civ": {
+      "1": "Spanish",
+      "2": "British",
+      "3": "French",
+      "4": "Portuguese",
+      "5": "Dutch",
+      "6": "Russians",
+      "7": "Germans",
+      "8": "Ottoman",
+      "15": "Haudenosaunee",
+      "16": "Lakota",
+      "17": "Aztecs",
+      "19": "Japanese",
+      "20": "Chinese",
+      "21": "Indians",
+      "27": "Inca",
+      "28": "Swedes",
+      "38": "United States",
+      "39": "Ethiopians",
+      "40": "Hausa",
+      "42": "Mexicans",
+      "44": "Italians",
+      "45": "Maltese",
+      "46": "Danes",
+      "47": "Poles"
+    },
+    "age": {"0": "Discovery Age", "1": "Commerce Age", "2": "Fortress Age", "3": "Industrial Age", "4": "Imperial Age", "5": "Post-Imperial Age"},
+    "difficulty": {"0": "Easy", "1": "Standard", "2": "Moderate", "3": "Hard", "4": "Hardest", "5": "Extreme"},
+    "game_speed": {"0": "Slow", "1": "Normal", "2": "Fast"},
+    "resource": {"0": "food", "1": "wood", "2": "food", "3": "coin"},
+    "gather_point": {"0": "all", "1": "economic", "2": "military", "3": "shipment (likely)"},
+    "shipment_type": {"0": "economic", "1": "military", "2": "both"},
+    "triggered_ability": {
+      "54": "Ransom explorer",
+      "70": "Levy",
+      "71": "Levy (Portuguese)",
+      "94": "Sentry Uprising (Chinese, Japanese)",
+      "95": "Town Defense (Chinese, Japanese)",
+      "98": "Sentry Uprising (Indians)",
+      "99": "Town Defense (Indians)",
+      "129": "Levy (Ottoman)",
+      "150": "Outpost Levy (United States)",
+      "163": "Trading Post Wagon (United States)",
+      "188": "Community Plaza (Hausa)"
+    },
+    "stance": {
+      "0": "Default",
+      "1": "Stealth",
+      "2": "Bombard",
+      "3": "Limber",
+      "4": "Volley",
+      "5": "InfantryStagger",
+      "6": "CavalryStagger",
+      "7": "InfantryMelee",
+      "8": "CavalryMelee",
+      "9": "Trample",
+      "10": "Cover",
+      "11": "InfantryDefend",
+      "12": "CavalryDefend",
+      "13": "StandGround",
+      "14": "ShipNormal",
+      "15": "ShipLine",
+      "16": "ShipWedge",
+      "17": "ShipSquare",
+      "18": "ShipCircle",
+      "19": "VolleyPirate",
+      "20": "CavalryMeleeLance",
+      "21": "NizamDefend",
+      "22": "NizamStandGround",
+      "23": "ShipNoFormation",
+      "24": "QuakerGunCulverin",
+      "25": "QuakerGunFalconet",
+      "26": "QuakerGunGatlingGun",
+      "27": "QuakerGunMortar",
+      "28": "QuakerGunHorseArtillery",
+      "29": "QuakerGunHeavyCannon",
+      "30": "SolidShot",
+      "31": "ExplosiveShot",
+      "32": "GriotMallets",
+      "33": "GriotHands",
+      "34": "GriotNoSound",
+      "35": "GriotTrumpet",
+      "36": "VolleyInsurgente",
+      "37": "ShipStealth"
+    },
+    "cheat": {
+      "0": "medium rare please",
+      "1": "<censored>",
+      "2": "give me liberty or give me coin",
+      "3": "trade plz",
+      "4": "nova & orion",
+      "5": "A recent study indicated that 100% of herdables are obese",
+      "6": "x marks the spot",
+      "8": "this is too hard",
+      "9": "speed always wins",
+      "10": "sooo good",
+      "11": "o Canada 2005",
+      "12": "wee ooh wee ooh",
+      "14": "where's that axe?",
+      "15": "ya gotta make do with what ya got",
+      "16": "we <3 fluffy!1!",
+      "17": "wuv woo vol.2",
+      "18": "don't kick the pitbull",
+      "19": "mustard relish and burning oil",
+      "20": "ding ding ding",
+      "21": "a whole lot of love",
+      "23": "cowhax",
+      "24": "social media",
+      "25": "I spit on you",
+      "26": "trojan cow",
+      "27": "honey badger don't give a",
+      "28": "the king of all beasts",
+      "29": "red pocket",
+      "30": "granny nanny",
+      "31": "venividivinci",
+      "32": "release the hounds",
+      "33": "devasd",
+      "34": "mercator",
+      "35": "all your base are belong to us 0",
+      "36": "all your base are belong to us 1",
+      "37": "all your base are belong to us 2",
+      "38": "all your base are belong to us 3",
+      "39": "all your base are belong to us 4",
+      "40": "all your base are belong to us 5",
+      "41": "all your base are belong to us 6",
+      "42": "all your base are belong to us 7",
+      "43": "all your base are belong to us 8",
+      "44": "safari",
+      "45": "feeling whelmed now?",
+      "46": "flying dutchman",
+      "47": "I don't exist",
+      "48": "snowproblem",
+      "49": "frozenfatih",
+      "50": "huehuehue",
+      "51": "anyportinastorm",
+      "52": "capybaranation",
+      "53": "doppelgaenger",
+      "54": "removethiscivfromthegame",
+      "55": "freerefill1",
+      "56": "freerefill2",
+      "57": "freerefill3",
+      "58": "freerefill4",
+      "59": "freerefill5",
+      "60": "freerefill6",
+      "61": "freerefill7",
+      "62": "freerefill8",
+      "63": "powerranger"
+    }
+  },
+  "enum_builds": {
+    "civ": "46 and 47 exist only in build 608630 or later; ids above 45 were native civs before that",
+    "stance": "37 exists in build 608630",
+    "cheat": "Tested on build 608630. Not checked on others, except 9 and 33 seen on 386756"
+  },
+  "seen_in_builds": "Builds with at least one occurrence in the replays studied. A build missing here means no evidence, not that the command is absent.",
+  "examples": "Each command has a real one from the build named in it: `bytes` in hex, prefix included, and `decoded`, the result of reading them with this file.",
+  "orders_are_not_results": "A command records that the order was given, not that it worked."
+}

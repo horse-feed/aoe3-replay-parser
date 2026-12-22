@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:">
+<title>AoE3:DE replay reader</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>AoE3:DE replay reader</h1>
+  <p>See the build orders, shipments, age-ups and chat in an Age of Empires III: Definitive Edition replay.</p>
+</header>
+<main>
+  <label id="drop">
+    <input type="file" id="file" accept=".age3yrec,.age3Yrec">
+    <strong>Choose a replay</strong> or drop an <code>.age3Yrec</code> file here
+    <small>The file is read in your browser and never uploaded. Replays are usually in
+      <code>Games\Age of Empires 3 DE\&lt;number&gt;\Savegame</code> in your user folder.</small>
+  </label>
+  <p id="status" role="status"></p>
+  <div id="report" hidden></div>
+</main>
+<footer>
+  <p>Unofficial and not affiliated with the makers of the game.
+  <a href="https://github.com/horse-feed/aoe3-replay-parser">Parser and format description</a></p>
+</footer>
+<div id="tip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

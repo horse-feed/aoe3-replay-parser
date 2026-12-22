@@ -1,0 +1,57 @@
+// Techs that add home city cards, with the cards in the order they are added: the
+// AddHomeCityCard effects in techtreey.xml. The same in builds 386756 and 608630.
+use phf::phf_map;
+
+static FEDERAL_CARDS: phf::Map<&'static str, &'static [&'static str]> = phf_map! {
+    "DEPoliticianFederalMassachusetts" => &["DEHCFedPlymouthSettlers", "DEHCFedBostonTeaParty"],
+    "DEPoliticianFederalVirginia" => &["DEHCFedVirginiaPlan", "DEHCFedCulpeperMinutemen"],
+    "DEPoliticianFederalDelaware" => &["DEHCFedFertileLowlands", "DEHCFedDelawareBlues"],
+    "DEPoliticianFederalPennsylvania" => &["DEHCFedPhiladelphiaConvention", "DEHCFedTammanyFestival"],
+    "DEPoliticianFederalRhodeIsland" => &["DEHCFedSteamEngine", "DEHCFedTextileMill"],
+    "DEPoliticianFederalIndiana" => &["DEHCFedMammothImprovementAct", "DEHCFedIndianaMobilization"],
+    "DEPoliticianFederalNewHampshire" => &["DEHCFedFrenchCanadians", "DEHCFedNewHampshireManufacturing"],
+    "DEPoliticianFederalMaryland" => &["DEHCFedAnnapolisAcademy", "DEHCFedOysterPirates"],
+    "DEPoliticianFederalTennessee" => &["DEHCFedOvermountainSettlers", "DEHCFedWataugaAssociation"],
+    "DEPoliticianFederalKentucky" => &["DEHCFedKentuckyCoalfields", "DEHCFedKentuckyHunters"],
+    "DEPoliticianFederalSouthCarolina" => &["DEHCFedMoultriesMilitia", "DEHCFedMarionsDiversions"],
+    "DEPoliticianFederalVermont" => &["DEHCFedGreenMountainBoys", "DEHCFedVermontCoppers"],
+    "DEPoliticianFederalCalifornia" => &["DEHCFedGoldRush", "DEHCFedBearFlagRevolt"],
+    "DEPoliticianFederalNewJersey" => &["DEHCFedNewJerseySeaports", "DEHCFedMorrisCanal"],
+    "DEPoliticianFederalOhio" => &["DEHCFedPutnamEngineering", "DEHCFedOhioSupply"],
+    "DEPoliticianFederalIllinois" => &["DEHCFedDeereSteelPlow", "DEHCFedLincolnLand"],
+    "DEPoliticianFederalConnecticut" => &["DEHCFedConnecticutShipwrights", "DEHCFedSapperCorps"],
+    "DEPoliticianFederalNewYork" => &["DEHCFedNewYorkZouaves", "DEHCFedHamiltonsOwn"],
+    "DEPoliticianFederalTexas" => &["DEHCFedTexanForts", "DEHCFedAlamo"],
+    "DEPoliticianFederalFlorida" => &["DEHCFedSeminolePonies", "DEHCFedFloridaCowhunters"],
+    "DEAddFactoriesToDeck" => &["HCXPIndustrialRevolution", "HCRobberBarons"],
+    "DEPoliticianFederalMXChiapas" => &["DEHCFedMXTzotzilUprising", "DEHCFedMXMayaCrops"],
+    "DEPoliticianFederalMXDurango" => &["DEHCFedMXFortifiedHaciendas", "DEHCFedMXCerroDeMercado"],
+    "DEPoliticianFederalMXMichoacan" => &["DEHCFedMXFishermen", "DEHCFedMXColegioSanNicolas"],
+    "DEPoliticianFederalMXQueretaro" => &["DEHCFedMXArteagaReforms", "DEHCFedMXQueretaroHaciendas"],
+    "DEPoliticianFederalMXTlaxcala" => &["DEHCFedMXTlaxcalaTextiles", "DEHCFedMXMestizos"],
+    "DEPoliticianFederalMXSonora" => &["DEHCFedMXVaqueros", "DEHCFedMXSonoraValleys"],
+    "DEPoliticianFederalMXCoahuila" => &["DEHCFedMXEmpresarioContracts", "DEHCFedMXZaragozaLands"],
+    "DEPoliticianFederalMXSinaloa" => &["DEHCFedMXPacificPearl", "DEHCFedMXHirePrivateers"],
+    "DEPoliticianFederalMXSanLuisPotosi" => &["DEHCFedMXSanLuisPatriots", "DEHCFedMXBustamante"],
+    "DEPoliticianFederalMXTabasco" => &["DEHCFedMXTabascanGuerrillas", "DEHCFedMXTabascoFruits"],
+    "DEPoliticianFederalMXChihuahua" => &["DEHCFedMXTriasFortifications", "DEHCFedMXSierraMadre"],
+    "DEPoliticianFederalMXZacatecas" => &["DEHCFedMXZacatecasSilver", "DEHCFedMXZacatecasRebellion"],
+    "DEPoliticianFederalMXTamaulipas" => &["DEHCFedMXTampicoCustoms", "DEHCFedMXPanucoWaterway"],
+    "DEPoliticianFederalMXGuanajuato" => &["DEHCFedMXElBajio", "DEHCFedMXOurLadyOfLight"],
+    "DEPoliticianFederalMXGuerrero" => &["DEHCFedMXIndependenceHero", "DEHCFedMXAztecPueblos"],
+    "DEPoliticianFederalMXOaxaca" => &["DEHCFedMXZapotecValley", "DEHCFedMXJuarezLand"],
+    "DEPoliticianFederalMXJalisco" => &["DEHCFedMXRanching", "DEHCFedMXTonalaCeramics"],
+    "DEPoliticianFederalMXMexico" => &["DEHCFedMXThreeGuarantees", "DEHCFedMXNationalServant"],
+    "DEPoliticianFederalMXVeracruz" => &["DEHCFedMXPortVeracruz", "DEHCFedMXNationalGuard"],
+    "DEPoliticianFederalMXPuebla" => &["DEHCFedMXCincoDeMayo", "DEHCFedMXTalaveraArchitecture"],
+    "DERevolutionMXCentralAmerica" => &["DEHCFedMXOurLadyOfLight", "DEHCREVFedMXSantamariaFire", "DEHCREVFedMXSalvadoranCoffee", "DEHCREVFedMXCatrachos"],
+    "DERevolutionMXBajaCalifornia" => &["DEHCREVFedMXFortuneSoldier", "DEHCREVFedMXTrickleEconomics", "DEHCREVFedMXFilibusterCombat", "DEHCREVFedMXWalkerLand"],
+    "DERevolutionMXYucatan" => &["DEHCREVFedMXAmparo", "DEHCREVFedMXYucatecan", "DEHCREVFedMXHenequenIndustry", "DEHCREVFedMXSolisShredders"],
+    "DERevolutionMXRioGrande" => &["DEHCREVFedMXSierraMadreRepublic", "DEHCREVFedMXNuevoLeonMilitia", "DEHCREVFedMXCanalesLand", "DEHCREVFedMXPlanMonterrey"],
+    "DERevolutionMXCalifornia" => &["DEHCFedGoldRush", "DEHCREVFedMXBearFlagRevolt"],
+    "DERevolutionMXTexas" => &["DEHCFedTexanForts", "DEHCFedAlamo"],
+};
+
+pub fn federal_cards(tech_name: &str) -> &'static [&'static str] {
+    FEDERAL_CARDS.get(tech_name).copied().unwrap_or(&[])
+}

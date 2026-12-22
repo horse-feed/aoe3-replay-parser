@@ -1,0 +1,5 @@
+target/
+web/aoe3_parser.wasm
+__pycache__/
+.idea/
+gamedata/

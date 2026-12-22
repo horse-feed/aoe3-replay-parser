@@ -1,0 +1,263 @@
+use serde::Serialize;
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Deck {
+    pub name: String,
+    pub deck_id: u32,
+    pub game_id: u32,
+    pub is_default: bool,
+    pub card_count: u32,
+    pub tech_ids: Vec<u32>,
+    pub card_names: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Player {
+    pub slot_id: u32,
+    pub name: String,
+    pub clan: String,
+    pub civ_id: u32,
+    pub civ_name: String,
+    pub civ_was_random: bool,
+    pub color: u32,
+    pub team_id: i32,
+    pub team_name: String,
+    pub explorer_name: String,
+    pub explorer_skin_id: u32,
+    pub ai_personality: String,
+    pub avatar_id: String,
+    pub handicap: u32,
+    pub homecity_name: String,
+    pub homecity_level: u32,
+    pub homecity_filename: String,
+    pub rating: u32,
+    pub power_rating: u32,
+    pub total_xp: u32,
+    pub win_ratio: u32,
+    pub decks: Vec<Deck>,
+    pub resigned: bool,
+    pub resign_time: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct ChatMessage {
+    pub from_id: u32,
+    pub to_id: u32,
+    pub message: String,
+    pub time: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct GameSettings {
+    pub game_name: String,
+    pub map_name: String,
+    pub map_set: String,
+    pub map_crc: u32,
+    pub num_players: u32,
+    pub difficulty: String,
+    pub difficulty_id: u32,
+    pub game_speed: String,
+    pub game_speed_id: u32,
+    pub starting_age: String,
+    pub starting_age_id: u32,
+    pub ending_age: String,
+    pub ending_age_id: u32,
+    pub allow_cheats: bool,
+    pub blockade: bool,
+    pub is_treaty: bool,
+    pub trade_monopoly: bool,
+    pub free_for_all: bool,
+    pub koth: bool,
+    pub game_type: u32,
+    pub latency: u32,
+    pub map_resources: u32,
+    pub random_seed: u32,
+    pub record_game: bool,
+    pub restrict_pause: bool,
+    pub host_time: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct GameAction {
+    pub time: u32,
+    pub player_slot_id: u32,
+    pub command_id: u32,
+    pub command_name: String,
+    /// Entities that were selected, i.e. the units or building given the order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub selected_ids: Vec<u32>,
+    pub details: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Resign {
+    pub slot_id: u32,
+    pub time: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Team {
+    pub id: u32,
+    pub name: String,
+    pub members: Vec<u32>,
+}
+
+/// Point on the ground the camera is centred on, and the camera's height.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct CameraMove {
+    pub time: u32,
+    pub x: f64,
+    pub z: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Selection {
+    pub time: u32,
+    pub ids: Vec<u32>,
+}
+
+/// What the player who recorded the game was looking at and had selected.
+/// Entries are written on change. The camera starts at its first full position.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct RecorderView {
+    pub camera: Vec<CameraMove>,
+    pub selections: Vec<Selection>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct StartObject {
+    pub id: u32,
+    /// Player slot; 0 is nature.
+    pub owner: u32,
+    pub proto_id: u32,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Treasure {
+    pub id: u32,
+    /// Name in the game's treasure list (nuggets.xml).
+    pub name: String,
+    pub object: String,
+    pub reward: String,
+    /// Set when the reward is a resource.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    pub amount: f64,
+    pub guardians: Vec<String>,
+    pub x: f64,
+    pub z: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Stockpile {
+    pub coin: f64,
+    pub wood: f64,
+    pub food: f64,
+    pub xp: f64,
+    pub shipments: f64,
+    pub export: f64,
+    pub influence: f64,
+}
+
+/// A tech that was researched or available when recording started. Techs that
+/// something else must unlock first are left out.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct StartingTech {
+    pub id: u32,
+    pub name: String,
+    pub researched: bool,
+    /// What it costs this player.
+    pub cost: Stockpile,
+}
+
+/// A player when recording started.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct StartingPlayer {
+    pub slot_id: u32,
+    pub age: u32,
+    pub population: u32,
+    pub population_cap: u32,
+    pub resources: Stockpile,
+    /// Bonus or penalty on what the player gathers; 1.0 is none. The easiest AI
+    /// gets 0.3 and the hardest 1.3.
+    pub handicap: f64,
+    /// Total XP at which the last shipment came and the next one will.
+    pub last_shipment_xp: f64,
+    pub next_shipment_xp: f64,
+    /// Card tech ids of the deck in play, if one was already chosen, as in a
+    /// resumed game. Otherwise the player picks one with cmd 66.
+    pub deck_in_play: Option<Vec<u32>>,
+    /// Card lists of the home city, stored decks and the one in play together.
+    #[serde(skip)]
+    pub card_lists: Vec<Vec<u32>>,
+    pub techs: Vec<StartingTech>,
+}
+
+/// The ground, as a grid of square tiles. Grids run along z first:
+/// tile (x, z) is at `x * tiles_z + z`, corner (x, z) at `x * (tiles_z + 1) + z`.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Terrain {
+    pub tile_size: f64,
+    pub tiles_x: u32,
+    pub tiles_z: u32,
+    pub terrain_names: Vec<String>,
+    /// Index into `terrain_names` per tile.
+    pub terrain: Vec<u16>,
+    pub water_names: Vec<String>,
+    /// Index into `water_names` per tile, -1 for land.
+    pub water: Vec<i16>,
+    /// Height per tile corner.
+    pub heights: Vec<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct TradeRoute {
+    /// Look of the route, such as "dirt", "snow" or "water".
+    pub kind: String,
+    /// The [x, z] points it runs through.
+    pub points: Vec<[f64; 2]>,
+}
+
+/// The map when recording started.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct StartingState {
+    /// Map size in the units used by all coordinates.
+    pub size_x: f64,
+    pub size_z: f64,
+    pub players: Vec<StartingPlayer>,
+    /// Left out of the full JSON for its size; the `--map` option prints it.
+    #[serde(skip)]
+    pub terrain: Terrain,
+    pub objects: Vec<StartObject>,
+    pub treasures: Vec<Treasure>,
+    pub trade_routes: Vec<TradeRoute>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct ReplayData {
+    pub rec_format_version: u32,
+    pub exe_version: String,
+    pub build_number: String,
+    pub settings: GameSettings,
+    pub players: Vec<Player>,
+    pub teams: Vec<Team>,
+    pub chat: Vec<ChatMessage>,
+    pub resigns: Vec<Resign>,
+    pub actions: Vec<GameAction>,
+    pub recorder_view: RecorderView,
+    pub starting_state: StartingState,
+    /// Game time at which a game resumed from a save starts, else 0. Command
+    /// times count from there.
+    pub resumed_at_ms: u32,
+    pub duration_seconds: f64,
+    pub viewpoint: u8,
+    pub is_observer_map: bool,
+    /// Reasons to distrust part of the result. Empty for a clean parse.
+    pub warnings: Vec<String>,
+}

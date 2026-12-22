@@ -1,0 +1,92 @@
+//! The parser for web pages, without any binding generator.
+//!
+//! `alloc(n)` reserves n bytes for the page to copy the file into. `parse(ptr, n)`
+//! takes that buffer over and returns 1, or 0 with an error message as the result.
+//! `summary()` and `full()` then pick what `result_ptr()` and `result_len()` point
+//! at: UTF-8 JSON. The page is single-threaded, so one replay is kept at a time.
+
+use aoe3_parser::{analysis, types::ReplayData};
+use serde_json::json;
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct State {
+    replay: Option<ReplayData>,
+    result: Vec<u8>,
+}
+
+thread_local!(static STATE: RefCell<State> = RefCell::default());
+
+#[no_mangle]
+pub extern "C" fn alloc(len: usize) -> *mut u8 {
+    Box::into_raw(vec![0u8; len].into_boxed_slice()) as *mut u8
+}
+
+/// # Safety
+/// `ptr` must come from `alloc(len)` and must not be used again.
+#[no_mangle]
+pub unsafe extern "C" fn parse(ptr: *mut u8, len: usize) -> u32 {
+    let file = Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len));
+    STATE.with_borrow_mut(|s| match aoe3_parser::parse_bytes(&file) {
+        Ok(replay) => {
+            s.replay = Some(replay);
+            1
+        }
+        Err(e) => {
+            *s = State { replay: None, result: e.to_string().into_bytes() };
+            0
+        }
+    })
+}
+
+/// What the demo page shows: everything but the raw orders.
+#[no_mangle]
+pub extern "C" fn summary() {
+    STATE.with_borrow_mut(|s| {
+        let Some(r) = &s.replay else { return };
+        let players: Vec<_> = r.players.iter().map(|p| {
+            let mut minutes = vec![0u32; (r.duration_seconds / 60.0) as usize + 1];
+            for a in r.actions.iter().filter(|a| a.player_slot_id == p.slot_id && !a.details.contains_key("sets_gather_point")) {
+                minutes[(a.time / 60_000) as usize] += 1;
+            }
+            json!({
+                "slot_id": p.slot_id, "name": p.name, "clan": p.clan, "civ": p.civ_name, "team_id": p.team_id,
+                "rating": p.rating, "home_city_level": p.homecity_level, "ai": !p.ai_personality.is_empty(),
+                "resigned": p.resigned, "resign_time": p.resign_time,
+                "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),
+                "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX),
+                "actions_per_minute": minutes,
+            })
+        }).collect();
+        let start = &r.starting_state;
+        s.result = json!({
+            "build": r.build_number, "settings": r.settings, "duration_seconds": r.duration_seconds,
+            "resumed_at_ms": r.resumed_at_ms, "warnings": r.warnings, "players": players, "chat": r.chat,
+            "winner": analysis::detect_winner(&r.players, &r.resigns),
+            "map": {
+                "size_x": start.size_x, "size_z": start.size_z, "terrain": start.terrain, "objects": start.objects,
+                "treasures": start.treasures, "trade_routes": start.trade_routes,
+            },
+        }).to_string().into_bytes();
+    })
+}
+
+/// The whole parse, the same as `aoe3_parser --json`.
+#[no_mangle]
+pub extern "C" fn full() {
+    STATE.with_borrow_mut(|s| {
+        if let Some(r) = &s.replay {
+            s.result = serde_json::to_vec(r).unwrap_or_default();
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn result_ptr() -> *const u8 {
+    STATE.with_borrow(|s| s.result.as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn result_len() -> usize {
+    STATE.with_borrow(|s| s.result.len())
+}

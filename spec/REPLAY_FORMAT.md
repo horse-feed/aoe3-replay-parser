@@ -1,0 +1,1053 @@
+# Age of Empires III: Definitive Edition replay format
+
+Spec version 1.0.0. This is an unofficial description of `.age3Yrec` files, worked out from replays, the game's data files
+and controlled test games. It is not from the game's makers.
+
+**Programs and agents:** use [replay_format.json](replay_format.json), which describes the command stream completely enough to decode it.
+This document has the same layout for reading, plus the world state, the evidence and the open questions. The tests
+fail if the two disagree.
+
+Contents: [1 Versions](#1-versions) · [2 File container](#2-file-container) · [3 Setup and world state](#3-setup-and-world-state) ·
+[4 Command stream](#4-command-stream) · [5 Command prefix](#5-command-prefix) · [6 Commands](#6-commands) · [7 Lists](#7-lists) ·
+[8 Open questions](#8-open-questions)
+
+## 1. Versions
+
+The game is patched often and the format changes with it. **The build number is what counts**: it is stored in every
+replay (section 3.1), for example `AoE3DE_s.exe 608630`. `rec_format_version` has been 5 in every replay seen, across all the changes below.
+
+### 1.1 What this spec was checked against
+
+| Build | Replays | Recorded | What was checked |
+|---|---|---|---|
+| 234693 | 2 | 2023-01 to 2023-02 | Layout; names from the tables in the replay |
+| 270052 | 6 | 2023-06 | Layout; names from the tables in the replay |
+| 305820 | 5 | 2023-10 | Layout; names from the tables in the replay |
+| 386756 | 164 | 2024-02 to 2026-03 | Layout and meaning, plus about 60 controlled test games |
+| 608482 | 1 | 2026-10 | Studied earlier; no longer available for the automatic test |
+| 608630 | 8 | 2026-11 to 2026-12 | Layout and meaning, controlled test games |
+
+"Layout" means that every byte of the command stream was decoded from the JSON file alone, with no gaps, and that every
+command agreed with the parser. Statements here without a build hold for all builds in this table.
+
+No replay from builds 386757 to 608481 has been seen. A change listed for 608482 may have come in anywhere in that gap.
+
+### 1.2 Layout changes
+
+| First seen | Last build without it | Command | Change |
+|---|---|---|---|
+| 608482 | 386756 | 2 `train` | A u32 0xFFFFFFFF was added at the end of the payload |
+| 608482 | 386756 | 53 `set_stance` | The payload grew from 8 to 12 bytes, with the unit type at offset 4 |
+
+For a build in the gap, look at the bytes: every command starts with 01, so FF FF FF FF after a `train` belongs to it. For
+`set_stance`, take 12 bytes only if a plausible command starts at +12 and not at +8.
+
+### 1.3 Ids that change meaning
+
+Units, techs, abilities, powers, AI prompts and native civs are stored as positions in game data files. Patches insert
+entries in the middle of those files, so **the same number can mean something else in another build**, with no change in layout.
+
+| Id | Position in | Between 386756 and 608630 |
+|---|---|---|
+| `proto_id`, `tech_id` | `protoy.xml`, `techtreey.xml` | Moved. Use the tables stored in the replay, section 3.5 |
+| `command_index` (12) | `abilities/abilities.xml` | Moved |
+| `power_id` (12) | `abilities/powers.xml` | Moved |
+| `prompt_id` (41) | `chatsets.xml` | Depends on the build |
+| `card_index` (2) | home city files, sorted | Card order changed for 13 of 22 civs |
+| civ | `civs.xml` | 46 and 47 are new, every native moved up |
+| `mode_id` (25) | `protounitcommands.xml` | Only additions at the end |
+| `stance_id` (53) | `battle.xml` | Only additions at the end |
+
+A `proto_id` is the position of the `<unit>` in the file, **not** its `id` attribute. The two agree up to 1462 and then diverge.
+
+### 1.4 A newer build
+
+Expect new payload sizes. The frame layout gives a strict check: each frame must end exactly where the next begins, so
+a wrong size shows up as a frame that does not. A wrong size on the last command of a frame can go unnoticed if you
+search for the next frame instead of requiring it. [CONTRIBUTING.md](../CONTRIBUTING.md) has the steps.
+
+## 2. File container
+
+| Offset | Type | Description |
+|---|---|---|
+| 0 | 4 bytes | ASCII `l33t` |
+| 4 | u32 | Size of the unpacked data |
+| 8 | ... | zlib stream |
+
+All numbers are little-endian. Everything below describes the **unpacked** data. 27 to 93 KB of debug labels for desync checks follow the zlib stream; they
+hold no game data.
+
+## 3. Setup and world state
+
+This part is only partly decoded, so the parser searches for markers rather than reading it from start to end.
+
+### 3.1 Header
+
+| Offset | Type | Description |
+|---|---|---|
+| 0 | u32 | `rec_format_version`, 5 in every replay seen. The parser also accepts 3 and 4, untested |
+| 4 | u32 | Game time in ms at which a game resumed from a save starts, else 0 |
+| 30 | u8 | Slot of the player whose view was recorded |
+| 0x111 | u32 + UTF-16 | Length and text of the version: exe name, then build number. At 0x10B if `rec_format_version` is 3 |
+
+### 3.2 Game settings
+
+Multiplayer replays have a list of settings: u32 name length, ASCII name, u8 type (1 f32, 2 u32, 5 bool, 9 string), value. It holds the map,
+rules and all players. **Single-player recordings have no such list**; their players come from the `BP` blocks in section 3.6.
+
+### 3.3 Decks
+
+Marker `00 00 00 44 6B` (`Dk`), then 05. Per deck: u32 id, name (u32 length, UTF-16), u32 game id, u8 is default, u32 card count, and that
+many u32 tech ids.
+
+### 3.4 Teams
+
+Marker `54 45` (`TE`) with a 12 at offset 6. Per team: u32 id, name, and the member slots as u32.
+
+### 3.5 Unit and tech names
+
+Every replay stores the unit and tech names of its own build, in id order: u32 length, then the name, repeated. Find the tables by a known run of names: `Settler`
+followed by `Pikeman` for units, `HuntingDogs` for techs, then walk back to the start. This makes `proto_id` and `tech_id` safe across builds.
+
+### 3.6 World state
+
+The world state fills the space between the embedded game data files and the command stream. It is made of chunks:
+a two-letter tag, a u32 body size, then the body. u32 at file offset 4 is the game time in ms at which a game
+**resumed from a save** starts, else 0; such a game has no command 66.
+
+| Chunk | Content |
+|-------|---------|
+| `RN` | Map name, then `name/<?>/<seed>/...`; strings are u32 length + UTF-16LE |
+| `PT`, `TM` | Copies of the proto and tech name tables; the last `TM` is the tech status of every player |
+| `TN` | Terrain |
+| `PL` | Players |
+| `Z1` | Every object on the map |
+| `W2` | Treasure catalogue, then the treasures on this map |
+| `W3` | Object ids |
+| `W7` | Map triggers (not decoded) |
+| `W1`, `W4`, `W9` | Team names, and map data that is not decoded |
+
+**`TN`:** u8, then a `T3` chunk: u32, a `TT` chunk with the terrain names (u32, u32 group count, per group its name,
+u32 count and that many names), u32 tiles x, u32 tiles z, f32 tile size (2.0), f32. Then chunks that each start with a
+u32 count: `TT` u8 group per tile, `TS` u16 name within the group per tile, `WC` 4 bytes per corner, `WI` (u32, u32
+count, water names) and `WT` u8 water name per tile, 0xFF for land. Then, without a chunk, u32 corner count and f32
+height per corner. Grids run along z first: tile (x, z) is number `x * tiles_z + z`. `Carolinas\blackmap` is the area
+outside a round map. 96% of the trees and mines in a test game stand within 0.2 of the ground. The rest of `T3` is not decoded.
+
+**`PL`:** a `BP` chunk per player, slot 0 (nature) first: 4 bytes, then parts `P1` to `P9` with a few bytes between some.
+
+| Part | Content |
+|------|---------|
+| `P1` | u32 slot, name |
+| `P2` | Civ id at offset 4 |
+| `P3` | u32 a, u32 age, 8 bytes, (4 more bytes if a is 1: seen only in the game resumed in age 2), u32 population, u32 population cap; then unit type groups, units owned by type, objects seen, map areas (`AR`), control groups (`SelectionArmy-0` to `9`) and, in resumed games, statistics every 5 s (`tS`, u32 time in ms at offset 4). None of these are in the output |
+| `P4` | Home city. Runs of `cd` chunks (u32 version, u32 card tech id, ...) list each stored deck; a deck already in play is listed once more. Seen in resumed games and for one player who never chose a deck. Players can store identical decks, so compare the counts |
+| `P5` | AI script memory, up to 6 MB (not decoded) |
+| `P6` | At offset 108: u32 9, then f32 coin, wood, food, fame, skill points, XP, shipments, export, influence, and their sum. Names of fame and skill points are guesses; the fifth is nonzero in many games |
+| `P7` | At offset 119: f32 handicap, a multiplier on what the player gathers. `aiSetup.xs` sets 0.3 for the easiest AI and 1.3 for the hardest, the only values seen besides 1.0. The rest is constant or a clock |
+| `P8` | Not decoded. Wall and hero names |
+| `P9` | f32 total XP at the last shipment, f32 total XP at the next one (current XP lies between them for all 384 players). The rest is not decoded and nearly the same in every game |
+
+**Tech status (`TM` whose body starts with the tech count and u32 16):** 25 bytes, then per player, nature first:
+u32 tech count, one slot per tech, u32 building count and per building u8, u32 id, u32 count + u32 tech ids; one byte
+separates the players. A slot is a u8, 0 for a tech unchanged from the tech tree, else followed by u32 tech id, u32
+version and the entry. Version 9 wraps the entry in a `TN` chunk; versions 8 and 9 start it with u8 and an `EM` chunk.
+The last 94 bytes are the same in all: u32 16, u32 flags, 12 bytes, u32 9, nine f32 costs in the order of `P6`, 34 bytes.
+Flag 0x01 is available, 0x02 researched. Of 1,837 first orders of a tech, none was for one already researched. 4,549 of 4,561 costs equal
+`techtreey.xml`; the other 12 look like balance patches.
+
+**`Tm` (inside `W2`), trade routes:** u32 2, u32 slots, u32 count, then a `Tr` chunk per route: u32 version (8), five u32,
+the kind as a string (`dirt`, `snow`, `water`, ...), u32, a `QT` chunk with the tiles it covers (u32, u32 count, u32 x and
+z each), u32 point count, f32 x, y, z per point, 20 bytes, f32 length. The stored length equals that of the line through
+the points. Every map with trading post sockets has a route.
+
+**`Z1`:** u32 slot count, then per slot a u8, 0 for an empty slot. A used slot goes on with u32 id, an `H1` chunk and
+9 bytes. The `H1` body starts with an `EN` chunk: u32 id, u32 0, u32 owner slot (0 nature), 16 bytes, f32 x, y, z.
+A `UN` chunk follows within a few bytes, and right after it u32 proto id. Ids of 200000 and up have no name.
+
+**Catalogue entry (`Nu`):** u32, a `BN` chunk header, a `BO` chunk header, name (u32 length, ASCII), u32 number, 16 bytes,
+u32 reward type, 4 bytes, u32 proto id of its map object, u32 count + u32 map types, u32 resource, f32 amount.
+Reward types: 1 resource, 2 spawn unit, 4 speed, 5 hitpoints, 6 convert unit, 7 tech. Resources: 0 coin, 1 wood,
+2 food, 5 XP, 6 shipments, 8 influence. All resource amounts agree with `nuggets.xml`.
+
+**Treasures on the map:** u32 count, then per treasure u32 catalogue number and an `Ny` chunk: 8 bytes, u32 object id,
+16 bytes, u32 guardian count, and per guardian a `k2` chunk with the object id at offset 4. A resumed game still
+lists collected treasures.
+
+2,879 of 2,879 treasures in 190 replays point at an object of the type their catalogue entry names, and objects are where they were clicked in a test game.
+
+## 4. Command stream
+
+### 4.1 Start
+
+The stream begins after the bytes `9A 99 99 3D`. The first frame has no header: its flags byte is 93 bytes after the start of the marker.
+The marker bytes can also occur in map data, so take the first one whose flags byte has all of 0x1F set.
+
+### 4.2 Frames
+
+| Type | Field |
+|---|---|
+| u8 | 1 |
+| u32 x 2 | 0, 0 |
+| u32 | 25, the number of checksums |
+| u32 x 25 | Desync checksums |
+| u8 | Flags, section 4.3 |
+| f32 ... | Camera, as the flags say |
+| u32 + entries | Chat messages |
+| u8 | Milliseconds since the last frame |
+| ... | Commands, if flagged |
+| u8 + u32 each | Selected entities, if flagged |
+| u8 + u8 each | Slots of players leaving the game |
+
+The data ends inside the last frame: before the list of leaving players, or now and then right after a frame header.
+
+Game time is the sum of the milliseconds. This parser does not count the first frame (35 ms in single player, 100 ms in multiplayer), so its times are that much lower
+than the full sum.
+
+### 4.3 Frame flags
+
+| Bit | Adds |
+|---|---|
+| 0x01 | Nothing; always set |
+| 0x02, 0x04, 0x08 | f32 camera x, y (height), z, sent when changed |
+| 0x10 | f32 x 9: camera forward, up and right unit vectors |
+| 0x20 | Commands with a u8 count |
+| 0x40 | Commands with a u32 count |
+| 0x80 | Selection |
+
+Camera and selection are those of the **recording player** only.
+
+### 4.4 Chat messages
+
+Per message: u32 sender, u32 slot of the player who sees it, u32 length, UTF-16 text, u8. The game's own messages, such as shipment arrivals and age-ups,
+are here too, with sender 0, in the language of the recording player.
+
+A **map flare** is a message as well: its text is x, y, z and a fourth number that was always 0, as in `245.535873 -2.227120 194.351563 0`.
+
+### 4.5 Orders are not results
+
+A command records that an order was given, not that it worked. Of 2,789 research orders by people, 767 repeat an earlier one. Shipments, age-ups and finished improvements can be confirmed from
+chat; trained units cannot.
+
+## 5. Command prefix
+
+Every command starts with this, then its payload:
+
+| Type | Field | Description |
+|---|---|---|
+| u8 | | 1 |
+| u32 | `command_id` | |
+| i32 x 3 | `cancel_a`, `cancel_b`, `cancel_c` | Command 14 only |
+| u8 | `command_code` | The command id again |
+| u32 | `player_slot_id` | |
+| 12 bytes | | Unknown |
+| u32 | `has_extra` | If 1, one more u32 follows |
+| u32 | `order_type` | 0 or 2 adds two bytes to command 2; 0 adds one to command 12 |
+| u32 | `selected_count` | At most 500 |
+| u32 each | `selected_ids` | The units or building given the order |
+| u32 | `position_count` | |
+| f32 x 3 each | `positions` | The destination of a ground move is here |
+| u32 | `flag_bytes` | 2 or 4 |
+| ... | `order_flags` | That many bytes |
+| 17 bytes | | 1 unknown, 12 of zero, 4 of FF |
+| i32 | `ai_plan_id` | AI plan that gave the order; -1 for people |
+
+`order_flags` bit 0x1 is clear only on moves aimed at an entity. Bit 0x2 means **queued** after earlier orders (shift held; commands 0, 3 and 12). The upper half
+means something else for each command and is listed there.
+
+An entity id is `generation * 0x40000 + index`.
+
+## 6. Commands
+
+**CONFIRMED:** shown by a controlled test game or by agreement across all replays. **UNKNOWN:** the layout is known, the purpose is not. **UNSEEN:** never found; the size comes from an older community parser.
+
+Fields named `unknown_N` have no known meaning; N is the offset. "Always" means in every replay studied.
+
+### Cmd 0 — `move` — CONFIRMED
+
+Move or act on an entity. Also sent, as a copy, right after set_gather_point with gather_point 0.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 32 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `target_entity_id` | 0xFFFFFFFF for a move to a place on the ground |
+| 4 | f32 | `unknown_4` | 0 in all but 70 of the moves seen. Those hold 2.5, 5, 8 or 15 and have order flag 0x00020000 set; perhaps a distance |
+| 8 | f32 | `x` | Where the target entity is. All -1.0 for a ground move, whose destination is the entry in the prefix field `positions` |
+| 12 | f32 | `y` |  |
+| 16 | f32 | `z` |  |
+| 20 | f32 | `unknown_20` | Always 1.0 |
+| 24 | i32 | `unknown_24` | Always -1 |
+| 28 | i32 | `unknown_28` | Always -1 |
+
+| Order flag | Meaning |
+|---|---|
+| `0x00040000` | attack-move |
+| `0x00010000` | patrol |
+| `0x00020000` | unknown; set whenever unknown_4 is not 0 |
+
+- A ground move's destination is the entry in the prefix field `positions`, not the payload. A few entity moves
+  carry no coordinates at all.
+- About 40% of moves target an entity.
+- The move sent right after a `set_gather_point` with `interact_subtype` 0, with the same building selected, is a copy
+  of that command and not a unit order.
+
+### Cmd 1 — `research` — CONFIRMED
+
+Research a tech. Includes age-ups, politicians and revolutions.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `tech_id` | Index into the tech table |
+
+- An order can be repeated or fail, see section 4.5.
+
+### Cmd 2 — `train` — CONFIRMED
+
+Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 14 bytes, +2 only if `order_type` is 0 or 2, +4 only if the next bytes are FF FF FF FF
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `proto_id` | Unit type; 0xFFFFFFFF = home city shipment |
+| 4 | u32 | `card_index` | Shipments only: position in the chosen deck, sorted by card age and then by position in the home city file of that build. Not the stored deck order |
+| 8 | u8 | `unknown_8` | Always 255 |
+| 9 | u8 | `count` | Units ordered by this click: 1, or 5 with shift held |
+| 10 | u32 | `unknown_10` | Always 0xFFFFFFFF |
+| 14 | u16 | `federal_card` | Only if `order_type` is 0 or 2. 1 = card_index counts within the cards added by federal states (United States, Mexicans), not the deck |
+| next | u32 | `trailer` | Only if the next bytes are FF FF FF FF. Present in builds 608482 and later. The first build that has it is unknown, so test for the bytes: another command would start with 01 |
+
+- `proto_id` 0xFFFFFFFF is a shipment being **sent**. "X Shipment has arrived" follows 40 s later at normal speed.
+- `card_index` counts from 0 through the deck chosen by command 66, sorted by card age, then by position in the civ's
+  home city file, which is the order on screen. 356 of 384 names match the arrival message exactly and about 16 more
+  are renamed cards. Weak spots: Mexicans, and builds from 2023. AI players have no stored deck.
+- The home city files are part of the game and change: card order differs for 13 of 22 civs between 386756 and 608630.
+- `federal_card`: that list grows with the `AddHomeCityCard` effects of each state or Mexican revolution, in order of
+  research. All 7 uses with an arrival message match.
+
+### Cmd 3 — `train_build` — CONFIRMED
+
+Place a building.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 44 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `proto_id` | Building type |
+| 4 | f32 | `x` | Where it is placed |
+| 8 | f32 | `y` |  |
+| 12 | f32 | `z` |  |
+| 16 | f32 | `facing_x` | Unit vector, (0, 0, -1) unless rotated or on a wall |
+| 20 | f32 | `facing_y` |  |
+| 24 | f32 | `facing_z` |  |
+| 28 | u32 | `unknown_28` | Always 0xFFFFFFFF |
+| 32 | u32 | `unknown_32` | Always 0xFFFFFFFF |
+| 36 | u32 | `socket_type` | Trading Posts only: 17 = trade route, 18 = native settlement; else 0xFFFFFFFF |
+| 40 | u32 | `socket_id` | Trade route number, or the civ id of the natives |
+
+- Also used by an explorer who builds a Trading Post.
+
+### Cmd 4 — `set_gather_point` — CONFIRMED
+
+Set where a building sends what it makes.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 25 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | f32 | `x` | The point; all -1.0 when aimed at an entity |
+| 4 | f32 | `y` |  |
+| 8 | f32 | `z` |  |
+| 12 | u32 | `interact_subtype` | See `gather_point` below |
+| 16 | i32 | `target_flag` | -2 = a place, 0 = an entity, -1 = the "Economy Gather Point" game option, sent by each human as a multiplayer game starts |
+| 20 | u32 | `target_entity` | 0xFFFFFFFF = none |
+| 24 | u8 | `interact_mode` | 3, except for the game option: 0 = off, 1 = all buildings, 2 = only Town Centers |
+
+| `interact_subtype` | Gather point |
+|---|---|
+| 0 | all (right-click); a copy as command 0 follows on the same tick |
+| 1 | economic |
+| 2 | military |
+| 3 | home city shipments (likely) |
+
+### Cmd 6 — `unknown_6` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** 36 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | bytes x 36 | `unknown_0` |  |
+
+### Cmd 7 — `delete` — CONFIRMED
+
+Delete the selected units or building.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 1 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u8 | `flag` |  |
+
+### Cmd 9 — `stop` — CONFIRMED
+
+Stop.
+
+**Seen in builds:** 386756, 608630
+
+**Payload:** none
+
+### Cmd 12 — `ability` — CONFIRMED
+
+Use an ability.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 36 bytes, +1 only if `order_type` is 0
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `command_index` | Position of the ability in abilities.xml, one list for all civs, different per build |
+| 4 | f32 | `x` | Target place |
+| 8 | f32 | `y` |  |
+| 12 | f32 | `z` |  |
+| 16 | f32 | `x_copy` | Always equal to the target place |
+| 20 | f32 | `y_copy` |  |
+| 24 | f32 | `z_copy` |  |
+| 28 | u32 | `target_entity_id` | 0xFFFFFFFF = none |
+| 32 | u32 | `power_id` | Position in powers.xml; set only by AI players, else 0xFFFFFFFF |
+| 36 | u8 | `unknown_36` | Only if `order_type` is 0. Always 0 or 1 |
+
+- `command_index` is the position of the `<ability>` element in `abilities/abilities.xml`, counted from 0 through the
+  whole file. The element around it names the unit.
+- **By build:** checked against ability messages in chat for 386756 and 608630. In 234693, 270052 and 305820, indices
+  up to 133 agree with 386756; later ones drift, and the parser leaves them unnamed.
+
+### Cmd 13 — `market_trade` — CONFIRMED
+
+Buy or sell at the market.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 12 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `resource_type` | See `resource`, section 7 |
+| 4 | u32 | `unknown_4` |  |
+| 8 | f32 | `amount` | Positive = buy, negative = sell |
+
+### Cmd 14 — `cancel` — CONFIRMED
+
+Cancel a shipment, or eject garrisoned units. It has no payload: the three words come early in the prefix.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** none
+
+| Order flag | Meaning |
+|---|---|
+| `0x00040000` | shipment cancel: cancel_a is the id of the queued item, cancel_b the card_index |
+
+| Form | How to tell | `cancel_a` | `cancel_b` | `cancel_c` |
+|---|---|---|---|---|
+| shipment | order flag `0x00040000` set | id of the queued item | `card_index` as in command 2 | 0 |
+| eject one unit | flag clear, `cancel_a` is not -1 | the building; the selection is the unit that leaves | -1 | -1 |
+| eject all | flag clear | -1 | -1 | -1 |
+
+### Cmd 16 — `resign` — CONFIRMED
+
+Resign.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 13 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `unknown_0` |  |
+| 4 | u32 | `resign_slot_id` | Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player. Use player_slot_id |
+| 8 | bytes x 5 | `unknown_8` |  |
+
+### Cmd 18 — `garrison` — CONFIRMED
+
+Garrison the selected units.
+
+**Seen in builds:** 386756, 608630
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `target_entity_id` |  |
+
+### Cmd 19 — `tribute` — CONFIRMED
+
+Send resources to another player.
+
+**Seen in builds:** 386756, 608630
+
+**Payload:** 17 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `resource_type` | See `resource`, section 7 |
+| 4 | u32 | `recipient_slot` |  |
+| 8 | f32 | `amount` |  |
+| 12 | f32 | `tax_amount` |  |
+| 16 | u8 | `flag` | Always 1 |
+
+- The tax was 20% in the Discovery Age. Only a handful of tributes were seen, so other rates are unchecked.
+
+### Cmd 23 — `wall_to_gate_transform` — CONFIRMED
+
+Turn a wall section into a gate.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 6 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `target_proto_id` | Always 482 |
+| 4 | u8 | `transform_flag` | Always 1 |
+| 5 | u8 | `extra_flag` | Always 1 |
+
+- 482 is `CWallGate`. Its number depends on the build in principle; it is 482 in 386756 and 608630.
+
+### Cmd 24 — `unknown_24` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** 12 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | bytes x 12 | `unknown_0` |  |
+
+### Cmd 25 — `change_mode` — CONFIRMED
+
+Switch a building or unit mode: ceremonies, shrines, factories and the like.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 6 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u16 | `prefix` | 0xFFFF for humans. AI players also send 0x01FF, with no mode |
+| 2 | i32 | `mode_id` | Position in protounitcommands.xml; only appended to between builds. -1 with prefix 0x01FF |
+
+- `mode_id` is the position in `protounitcommands.xml`. The names there are slot labels, to be read together with the
+  civ: `WonderMingArmy` for Aztecs is a Community Plaza ceremony.
+- **By build:** between 386756 and 608630 the file only gained entries at the end. In 608630, AI players also send real
+  mode ids; in earlier builds they were only seen with prefix 0x01FF and -1.
+
+### Cmd 26 — `unknown_26` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | bytes x 4 | `unknown_0` |  |
+
+### Cmd 34 — `town_bell` — CONFIRMED
+
+Ring the town bell.
+
+**Seen in builds:** 270052, 386756, 608630
+
+**Payload:** none
+
+| Order flag | Meaning |
+|---|---|
+| `0x00010000` | bell on, villagers garrison |
+| `0x00020000` | bell off, back to work |
+
+### Cmd 35 — `auto_scout` — CONFIRMED
+
+Turn on auto-scouting.
+
+**Seen in builds:** 386756, 608630
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `unknown_0` |  |
+
+### Cmd 37 — `control_group` — CONFIRMED
+
+Assign or select a control group.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 5 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u8 | `action_type` | 1 = assign, 0 = select |
+| 1 | u32 | `group` |  |
+
+### Cmd 41 — `ai_chat` — CONFIRMED
+
+An AI player sends a chat line; one command per recipient.
+
+**Seen in builds:** 386756, 608630
+
+**Payload:** 45 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `unknown_0` | Always 3 |
+| 4 | u32 | `unknown_4` | Always 0 |
+| 8 | u32 | `unknown_8` | Always 0 |
+| 12 | i32 | `unknown_12` | Always -1 |
+| 16 | u32 | `unknown_16` | Always 0 |
+| 20 | u32 | `prompt_id` | Order of first appearance of the tag name in chatsets.xml, different per build |
+| 24 | u32 | `unknown_24` | Always 0 |
+| 28 | u32 | `unknown_28` | Always 0 |
+| 32 | u8 | `has_position` |  |
+| 33 | f32 | `x` | Uninitialized memory unless has_position is 1 |
+| 37 | f32 | `y` |  |
+| 41 | f32 | `z` |  |
+
+- `prompt_id` counts the distinct `<Tag name="...">` of `Game/AI/chatsets.xml` in order of first appearance. A 100 wood
+  tribute to an AI is answered 17 ms later by prompt 113, `ToAllyThanksForWood`.
+- Names of prompts 91, 100 and 136 are tentative.
+- Never seen in games without AI players.
+
+### Cmd 44 — `cheat` — CONFIRMED
+
+A cheat code was entered. Single player only.
+
+**Seen in builds:** 386756, 608630
+
+**Payload:** 8 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `cheat_id` | See `cheat` below |
+| 4 | u32 | `unknown_b` | 2 from slot 1, 1 from slot 0 |
+
+- **By build:** all phrases were typed on 608630. The list is part of the executable and may shift. 386756 replays contain only 33 and 9.
+- 36 to 42 and 56 to 62 were not typed; they fill the gaps up to the next known phrase exactly. **Open:** 7, 13, 22.
+
+| `cheat` | Phrase |
+|---|---|
+| 0 | medium rare please |
+| 1 | &lt;censored&gt; |
+| 2 | give me liberty or give me coin |
+| 3 | trade plz |
+| 4 | nova & orion |
+| 5 | A recent study indicated that 100% of herdables are obese |
+| 6 | x marks the spot |
+| 8 | this is too hard |
+| 9 | speed always wins |
+| 10 | sooo good |
+| 11 | o Canada 2005 |
+| 12 | wee ooh wee ooh |
+| 14 | where's that axe? |
+| 15 | ya gotta make do with what ya got |
+| 16 | we &lt;3 fluffy!1! |
+| 17 | wuv woo vol.2 |
+| 18 | don't kick the pitbull |
+| 19 | mustard relish and burning oil |
+| 20 | ding ding ding |
+| 21 | a whole lot of love |
+| 23 | cowhax |
+| 24 | social media |
+| 25 | I spit on you |
+| 26 | trojan cow |
+| 27 | honey badger don't give a |
+| 28 | the king of all beasts |
+| 29 | red pocket |
+| 30 | granny nanny |
+| 31 | venividivinci |
+| 32 | release the hounds |
+| 33 | devasd |
+| 34 | mercator |
+| 35 | all your base are belong to us 0 |
+| 36 | all your base are belong to us 1 |
+| 37 | all your base are belong to us 2 |
+| 38 | all your base are belong to us 3 |
+| 39 | all your base are belong to us 4 |
+| 40 | all your base are belong to us 5 |
+| 41 | all your base are belong to us 6 |
+| 42 | all your base are belong to us 7 |
+| 43 | all your base are belong to us 8 |
+| 44 | safari |
+| 45 | feeling whelmed now? |
+| 46 | flying dutchman |
+| 47 | I don't exist |
+| 48 | snowproblem |
+| 49 | frozenfatih |
+| 50 | huehuehue |
+| 51 | anyportinastorm |
+| 52 | capybaranation |
+| 53 | doppelgaenger |
+| 54 | removethiscivfromthegame |
+| 55 | freerefill1 |
+| 56 | freerefill2 |
+| 57 | freerefill3 |
+| 58 | freerefill4 |
+| 59 | freerefill5 |
+| 60 | freerefill6 |
+| 61 | freerefill7 |
+| 62 | freerefill8 |
+| 63 | powerranger |
+
+### Cmd 46 — `production_queue` — CONFIRMED
+
+Cancel a queued item or toggle autoqueue, at the selected building.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 8 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `payload_a` | Rises through the game; probably the id of the queued item |
+| 4 | u32 | `payload_b` | 0xFFFFFFFF = item cancelled; equal to payload_a = autoqueue toggled, which rests on one test |
+
+- The building is the selected one in the prefix.
+- The cancel form was clicked in controlled games. The autoqueue form (about 5% of uses) rests on one test.
+
+### Cmd 48 — `ransom_confirm` — CONFIRMED
+
+The ransom of an explorer went through. Follows trigger_ability 54.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 9 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `tc_entity_id` | Town Center where the explorer returns |
+| 4 | u32 | `killer_entity_id` |  |
+| 8 | u8 | `killer_slot` |  |
+
+- Follows command 62 with ability 54 from the same player by 150 to 300 ms. Many of those have no 48 after them, probably
+  because the ransom failed.
+
+### Cmd 53 — `set_stance` — CONFIRMED
+
+Set the stance or formation of units.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 8 bytes in builds up to 386756, 12 bytes in builds from 608482
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `stance_id` | See `stance`, section 7 |
+| 4 | u32 | `unknown_4` | Builds up to 386756. Uninitialized memory |
+| 4 | u32 | `unit_proto_id` | Builds from 608482. Type of the selected unit |
+| 8 | u32 | `unknown_8` | Builds from 608482. Uninitialized memory |
+
+- The build where the payload grew from 8 to 12 bytes lies somewhere from 386757 to 608482. For a build in that gap, take 12 bytes only if a plausible command starts at +12 and not at +8.
+
+- Uninitialized bytes hold leftovers such as parts of strings. Ignore them.
+
+### Cmd 57 — `set_trade_route_resource` — CONFIRMED
+
+Choose what a trade route Trading Post receives.
+
+**Seen in builds:** 270052, 386756, 608630
+
+**Payload:** 12 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u16 | `tp_entity_id` | The Trading Post |
+| 2 | u16 | `tp_slot_offset` | 4 x its slot in a per-player building array |
+| 4 | u32 | `unknown_4` | Always 0 |
+| 8 | u16 | `crate_proto_id` | Type of the crate it will get |
+| 10 | u16 | `unknown_10` | Always 0 |
+
+- One command per selected Trading Post. The crates are those in the `<unitmultiples>` table of `traderoutes.xml`.
+
+### Cmd 58 — `auto_repair` — CONFIRMED
+
+Turn on auto-repair. The game turns it off without a command.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `entity_id` | The building |
+
+- Every use by the recording player comes 0.15 to 0.4 s after the message "Auto-Repair Enabled." There is no command for
+  "Auto-Repair Disabled."
+
+### Cmd 61 — `set_shipment_point` — CONFIRMED
+
+Set where shipments arrive.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 8 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `entity_id` | The building |
+| 4 | u32 | `shipment_type` | See `shipment_type`, section 7 |
+
+### Cmd 62 — `trigger_ability` — CONFIRMED
+
+Use a building ability such as ransom or levy.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `ability_id` | See `triggered_ability` below |
+
+| `triggered_ability` | Ability | Followed by |
+|---|---|---|
+| 54 | Ransom explorer | command 48 |
+| 70 | Levy | command 63 |
+| 71 | Levy (Portuguese) | command 63 |
+| 94 | Sentry Uprising (Chinese, Japanese) | command 63 |
+| 95 | Town Defense (Chinese, Japanese) | command 63 |
+| 98 | Sentry Uprising (Indians) | command 63 |
+| 99 | Town Defense (Indians) | command 63 |
+| 129 | Levy (Ottoman) | command 63 |
+| 150 | Outpost Levy (United States) | command 63 |
+| 163 | Trading Post Wagon (United States) | command 63 |
+| 188 | Community Plaza (Hausa) | command 63 |
+
+### Cmd 63 — `triggered_spawn` — CONFIRMED
+
+What a trigger_ability produced.
+
+**Seen in builds:** 234693, 270052, 305820, 386756
+
+**Payload:** 16 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `proto_id` |  |
+| 4 | u32 | `entity_id` | Usually the building that did it |
+| 8 | u32 | `civ_group` | 1 United States, 4 Asian, 5 Hausa, 6 European |
+| 12 | u32 | `modifier_id` | The ability_id behind it |
+
+- `civ_group` 12 was seen once, for Portuguese.
+
+### Cmd 64 — `unknown_64` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** none
+
+### Cmd 65 — `unknown_65` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | bytes x 4 | `unknown_0` |  |
+
+### Cmd 66 — `deck_select` — CONFIRMED
+
+Choose a home city deck.
+
+**Seen in builds:** all five builds tested
+
+**Payload:** 8 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `deck_id` |  |
+| 4 | u32 | `card_id` | Tech id of a card, 0xFFFFFFFF = none |
+
+### Cmd 67 — `unknown_67` — UNKNOWN
+
+A place on the map, purpose unknown. Not the map flare, which is a chat message. Multiplayer only.
+
+**Seen in builds:** 234693, 386756
+
+**Payload:** 12 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | f32 | `x` | A place on the ground |
+| 4 | f32 | `y` |  |
+| 8 | f32 | `z` |  |
+
+- 18 uses in 12 multiplayer games, by one player in each, some of them the recorder's opponent. `y` is the height of the
+  ground there, or -1.0. In a test game with two map flares it did not occur.
+
+### Cmd 71 — `sell_livestock` — CONFIRMED
+
+Sell livestock.
+
+**Seen in builds:** 305820, 386756
+
+**Payload:** 4 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `unknown_0` |  |
+
+### Cmd 72 — `chaos_ability_tokens` — CONFIRMED
+
+Two in a row follow the Chaos ability of Hausa and Ethiopians.
+
+**Seen in builds:** 305820, 386756
+
+**Payload:** 16 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | u32 | `effect_code` | Always 44 |
+| 4 | u32 | `entity_id` | The spawned token |
+| 8 | u32 | `unknown_id` | Constant per player and game |
+| 12 | f32 | `unknown_12` | Always -1.0 |
+
+- Two commands with consecutive entity ids, 130 to 390 ms after the same player used Chaos (command 12).
+
+### Cmd 73 — `unknown_73` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** none
+
+### Cmd 79 — `build_tp_socket` — CONFIRMED
+
+Build a Trading Post without the explorer.
+
+**Seen in builds:** 234693, 270052, 386756
+
+**Payload:** none
+
+### Cmd 80 — `unknown_80` — UNSEEN
+
+Never seen in a replay. The size comes from an older community parser.
+
+**Payload:** 8 bytes
+
+| Offset | Type | Field | Description |
+|---|---|---|---|
+| 0 | bytes x 8 | `unknown_0` |  |
+
+## 7. Lists
+
+### 7.1 Civs
+
+Ids are positions in `civs.xml`, counted from 1. Up to 45 they are the same in all builds tested. **46 and 47 have this meaning only from build 608630**; before that they were native civs.
+
+| Id | Civ |
+|---|---|
+| 1 | Spanish |
+| 2 | British |
+| 3 | French |
+| 4 | Portuguese |
+| 5 | Dutch |
+| 6 | Russians |
+| 7 | Germans |
+| 8 | Ottoman |
+| 15 | Haudenosaunee |
+| 16 | Lakota |
+| 17 | Aztecs |
+| 19 | Japanese |
+| 20 | Chinese |
+| 21 | Indians |
+| 27 | Inca |
+| 28 | Swedes |
+| 38 | United States |
+| 39 | Ethiopians |
+| 40 | Hausa |
+| 42 | Mexicans |
+| 44 | Italians |
+| 45 | Maltese |
+| 46 | Danes |
+| 47 | Poles |
+
+### 7.2 Stances
+
+Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a replay.
+
+| Id | Stance |
+|---|---|
+| 0 | Default |
+| 1 | Stealth |
+| 2 | Bombard |
+| 3 | Limber |
+| 4 | Volley |
+| 5 | InfantryStagger |
+| 6 | CavalryStagger |
+| 7 | InfantryMelee |
+| 8 | CavalryMelee |
+| 9 | Trample |
+| 10 | Cover |
+| 11 | InfantryDefend |
+| 12 | CavalryDefend |
+| 13 | StandGround |
+| 14 | ShipNormal |
+| 15 | ShipLine |
+| 16 | ShipWedge |
+| 17 | ShipSquare |
+| 18 | ShipCircle |
+| 19 | VolleyPirate |
+| 20 | CavalryMeleeLance |
+| 21 | NizamDefend |
+| 22 | NizamStandGround |
+| 23 | ShipNoFormation |
+| 24 | QuakerGunCulverin |
+| 25 | QuakerGunFalconet |
+| 26 | QuakerGunGatlingGun |
+| 27 | QuakerGunMortar |
+| 28 | QuakerGunHorseArtillery |
+| 29 | QuakerGunHeavyCannon |
+| 30 | SolidShot |
+| 31 | ExplosiveShot |
+| 32 | GriotMallets |
+| 33 | GriotHands |
+| 34 | GriotNoSound |
+| 35 | GriotTrumpet |
+| 36 | VolleyInsurgente |
+| 37 | ShipStealth |
+
+### 7.3 Small lists
+
+| List | Values |
+|---|---|
+| `resource` | 0 food, 1 wood, 2 food, 3 coin |
+| `shipment_type` | 0 economic, 1 military, 2 both |
+| `age` | 0 Discovery Age, 1 Commerce Age, 2 Fortress Age, 3 Industrial Age, 4 Imperial Age, 5 Post-Imperial Age |
+| `difficulty` | 0 Easy, 1 Standard, 2 Moderate, 3 Hard, 4 Hardest, 5 Extreme |
+| `game_speed` | 0 Slow, 1 Normal, 2 Fast |
+
+## 8. Open questions
+
+- Command 67: what players do to send it.
+- Command 44: cheats 7, 13 and 22.
+- Command 0: the distance-like number in 70 moves.
+- Commands 6, 24, 26, 64, 65, 73 and 80: never seen.
+- The build in which `train` and `set_stance` grew. A replay from any build between 386757 and 608481 would help.
+- World state: most of the player blocks, map triggers and the AI memory.

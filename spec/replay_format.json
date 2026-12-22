@@ -1895,7 +1895,7 @@
       "name": "deck_select",
       "status": "confirmed",
       "summary": "Choose a home city deck.",
-      "payload": [{"name": "deck_id", "type": "u32"}, {"name": "card_id", "type": "u32", "doc": "Tech id of a card, 0xFFFFFFFF = none"}],
+      "payload": [{"name": "deck_id", "type": "u32"}, {"name": "card_id", "type": "u32", "doc": "Tech id of a card that an AI player adds to the deck, 0xFFFFFFFF when a deck is picked"}],
       "seen_in_builds": [132601, 132912, 134624, 135159, 136097, 149565, 151394, 152776, 154583, 155704, 158402, 158884, 160787, 161253, 169326, 170418, 174943, 178653, 181902, 185617, 187932, 192285, 194071, 194799, 197298, 199293, 201020, 201696, 205665, 207050, 208935, 214822, 226593, 234693, 254934, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {

@@ -118,8 +118,8 @@ function agesReached(r, player) {
     const text = m.text.replaceAll('\u00a0', ' ').trim();
     const says = (named) => lookup.ages.findIndex((forms) => forms.some(named)) + 1, order = (p, reached) => p.summary.age_ups.filter((o) => o.time <= m.time && o.ages.includes(reached + 1)).at(-1);
     let age = says((form) => form.replace('%s', () => name) === text || numbered(inside(text, form.split('%s'))));
-    if (!age) { // Some names cannot be printed. Then the message is about the only player who had ordered that age.
-      const nameless = says((form) => form.replace('%s', '').trim() === text), able = r.players.filter((p) => order(p, nameless));
+    if (!age) { // Some names cannot be printed. The game tells the other players, so it is about the only one of those who had ordered that age.
+      const nameless = says((form) => form.replace('%s', '').trim() === text), able = r.players.filter((p) => p.slot_id !== m.to_id && order(p, nameless));
       if (nameless && able.length === 1 && able[0] === player) age = nameless;
     }
     if (!age || ages.some((a) => a.age === age)) continue;
@@ -233,12 +233,11 @@ function prepare(r) {
   const colors = r.players.map((p) => p.color);
   if (new Set(colors).size === colors.length && colors.every((c) => c >= 1 && c <= 8)) for (const p of r.players) p.hue = p.color;
   r.players.sort((a, b) => a.team_id - b.team_id || a.slot_id - b.slot_id);
-  const first = Math.min(Math.max(r.settings.starting_age_id ?? 0, 0), 4);
   for (const p of r.players) {
     const s = p.summary;
-    p.ages = agesReached(r, p).filter((a) => a.age > first);
-    // A game resumed from a save starts in a later age than the settings say.
-    p.firstAge = p.ages.length ? p.ages[0].age - 1 : r.resumed_at_ms ? null : first;
+    // From the starting state, because a game resumed from a save starts in a later age than the settings say.
+    p.firstAge = p.starting_age ? p.starting_age - 1 : r.resumed_at_ms ? null : Math.min(r.settings.starting_age_id ?? 0, 4);
+    p.ages = agesReached(r, p).filter((a) => a.age > (p.firstAge ?? -1));
     p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1 }));
     p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1, placed: o.placed, cancelled: o.placed === false }));
     p.cards = s.shipments.map((o) => {
@@ -331,6 +330,8 @@ function facts(r) {
   fact('Game', plain(s.game_name));
   fact('Speed', s.game_speed);
   fact('Starting age', s.starting_age);
+  if (s.ending_age_id !== 4) fact('Last age', s.ending_age);
+  if (s.treaty_minutes) fact('Treaty', `${s.treaty_minutes} min`);
   if (r.players.some((p) => p.ai)) fact('AI difficulty', s.difficulty);
   if (r.resumed_at_ms) fact('Resumed from a save at', clock(r.resumed_at_ms));
   fact('Game build', r.build);
@@ -492,7 +493,7 @@ function decks(p) {
     const own = d === used, cards = (d?.cards ?? []).map((c) => tile(c, own && d)), known = new Set(d?.cards);
     const others = own ? sequence.filter((c) => !known.has(c)).map((c) => tile(c, true)) : [];
     note.textContent = !d ? (menu ? '' : 'Deck') : own ? `${cards.length - cards.filter((c) => c.node.classList.contains('unsent')).length} of ${cards.length} cards ordered` : `${cards.length} cards${used ? ', not used in this game' : ''}`;
-    holder.replaceChildren(...[d ? null : el('p', { className: 'muted' }, 'This replay does not show which deck was used. That is always so for AI players.'),
+    holder.replaceChildren(...[d ? null : el('p', { className: 'muted' }, 'This replay does not show which deck was used.'),
       ...AGES.map((name, age) => line(name, cards.filter((c) => c.age === age))), line('?', cards.filter((c) => c.age == null)), line(d ? 'Added' : 'Sent', others)].filter(Boolean));
   };
   const options = used ? list : [null, ...list];

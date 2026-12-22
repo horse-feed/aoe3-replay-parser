@@ -10,6 +10,8 @@ Fixed: the deck used was not found if a ready-made deck had the same id, or in r
 taken for a deck of the next player; AI players were not marked in single-player games (`is_ai`); the two extra cards of the
 United States in the Industrial Age were missing. `age_ups` has the ages reached, taken from the technology itself. `map_file` is the
 map that was played, where `map_name` can be the name of a list. A file that is cut off gets a warning.
+The decks of AI players are complete, so their shipments have names. `is_treaty` was true in games without a treaty; `treaty_minutes` is new.
+The starting objects of some resumed games could not be read.
 `called_units` lists what came out of a levy, a Community Plaza and the like. `wall_to_gate_transform` also turns other buildings into another type.
 
 Checked with five more builds: 208935, 214822, 226593, 254934 and 357687.

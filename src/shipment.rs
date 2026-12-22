@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 /// Time from the order to the arrival of a shipment.
 const SHIPMENT_MS: u32 = 40_000;
 const UNITED_STATES: u32 = 38;
-const NO_CARD: u64 = 0xFFFFFFFF;
 
 /// (tech id, card name) in the order card_index refers to. None if any card is
 /// unknown for the civ, because every later position would then be uncertain.
@@ -32,8 +31,7 @@ fn stored_deck(p: &Player, deck_id: u64) -> Option<&Deck> {
 
 /// Position in `Player::decks` of the deck picked last, or of the one in play when a saved game was resumed.
 pub fn deck_used(replay: &ReplayData, p: &Player) -> Option<usize> {
-    let picked = replay.actions.iter().rev().filter(|a| a.command_id == 66 && a.player_slot_id == p.slot_id)
-        .find(|a| a.details.get("card_id").and_then(|v| v.as_u64()) == Some(NO_CARD))
+    let picked = replay.actions.iter().rev().find(|a| a.command_id == 66 && a.player_slot_id == p.slot_id)
         .and_then(|a| stored_deck(p, a.details.get("deck_id")?.as_u64()?));
     let deck = picked.or_else(|| {
         let mut in_play = replay.starting_state.players.iter().find(|s| s.slot_id == p.slot_id)?.deck_in_play.clone()?;
@@ -47,8 +45,7 @@ pub fn deck_used(replay: &ReplayData, p: &Player) -> Option<usize> {
     p.decks.iter().position(|d| std::ptr::eq(d, deck))
 }
 
-/// Add card_tech_id and card_name to shipments. AI players have no stored deck,
-/// so theirs keep only card_index.
+/// Add card_tech_id and card_name to shipments.
 ///
 /// Federal-state cards are a second list. Each state chosen on age-up, and some
 /// Mexican revolutions, add theirs to the end of it.
@@ -103,7 +100,8 @@ pub fn resolve_shipment_cards(
                     }
                 }
             }
-            66 if field("card_id") == Some(NO_CARD) => {
+            // Also when an AI player adds a card, since its deck here is the complete one.
+            66 => {
                 let deck_id = field("deck_id");
                 let deck = players.iter().find(|p| p.slot_id == slot).and_then(|p| {
                     let d = stored_deck(p, deck_id?)?;

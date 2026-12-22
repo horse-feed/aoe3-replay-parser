@@ -71,6 +71,8 @@ pub struct GameSettings {
     pub allow_cheats: bool,
     pub blockade: bool,
     pub is_treaty: bool,
+    /// Minutes without fighting at the start, 0 without a treaty.
+    pub treaty_minutes: u32,
     pub trade_monopoly: bool,
     pub free_for_all: bool,
     pub koth: bool,

@@ -178,9 +178,22 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
         }
     }
 
+    // An AI player starts with an empty deck and adds its cards one by one.
+    for a in result.actions.iter().filter(|a| a.command_id == 66 && a.details.contains_key("card_name")) {
+        let field = |key: &str| a.details.get(key).and_then(|v| v.as_u64());
+        let (Some(deck_id), Some(card)) = (field("deck_id"), field("card_id")) else { continue };
+        let Some(player) = result.players.iter_mut().find(|p| p.slot_id == a.player_slot_id && p.is_ai) else { continue };
+        if let Some(deck) = player.decks.iter_mut().find(|d| d.deck_id as u64 == deck_id && d.card_count == 0) {
+            if !deck.tech_ids.contains(&(card as u32)) {
+                deck.tech_ids.push(card as u32);
+            }
+        }
+    }
+
     // Resolve deck card names
     for player in result.players.iter_mut() {
         for deck in player.decks.iter_mut() {
+            deck.card_count = deck.tech_ids.len() as u32;
             deck.card_names = deck.tech_ids.iter()
                 .map(|tid| merged_tech.get(tid).cloned().unwrap_or_else(|| format!("tech_{}", tid)))
                 .collect();
@@ -303,7 +316,9 @@ fn populate_settings(s: &mut GameSettings, fields: &HashMap<String, serde_json::
         .unwrap_or_else(|| format!("Unknown ({})", s.ending_age_id));
     s.allow_cheats = get_bool(fields, "gameallowcheats");
     s.blockade = get_bool(fields, "gameblockade");
-    s.is_treaty = get_bool(fields, "gamestartwithtreaty");
+    // "gamestartwithtreaty" is set in games without a treaty too.
+    s.treaty_minutes = get_u32(fields, "gamenorush");
+    s.is_treaty = s.treaty_minutes > 0;
     s.trade_monopoly = get_bool(fields, "gametrademonopoly");
     s.free_for_all = get_bool(fields, "gamefreeforall");
     s.koth = get_bool(fields, "gamekoth");

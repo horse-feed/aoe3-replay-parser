@@ -245,8 +245,8 @@ the kind as a string (`dirt`, `snow`, `water`, ...), u32, a `QT` chunk with the 
 z each), u32 point count, f32 x, y, z per point, 20 bytes, f32 length. The stored length equals that of the line through
 the points. Every map with trading post sockets has a route.
 
-**`Z1`:** u32 slot count, then per slot a u8, 0 for an empty slot. A used slot goes on with u32 id, an `H1` chunk and
-9 bytes. The `H1` body starts with an `EN` chunk: u32 id, u32 0, u32 owner slot (0 nature), 16 bytes, f32 x, y, z.
+**`Z1`:** u32 slot count, then per slot a u8, 0 for an empty slot. A used slot goes on with u32 id, an `H1` chunk, a
+u8, and 8 more bytes if that is not 0. The `H1` body starts with an `EN` chunk: u32 id, u32 0, u32 owner slot (0 nature), 16 bytes, f32 x, y, z.
 A `UN` chunk follows within a few bytes, and right after it u32 proto id. Ids of 200000 and up have no name.
 
 **Catalogue entry (`Nu`):** u32, a `BN` chunk header, a `BO` chunk header, name (u32 length, ASCII), u32 number, 16 bytes,
@@ -445,7 +445,8 @@ Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
 - `proto_id` 0xFFFFFFFF is a shipment being **sent**. "X Shipment has arrived" follows 40 s later at normal speed.
 - `card_index` counts from 0 through the deck chosen by command 66, sorted by card age, then by position in the civ's home city file, which is
   the order on screen. The file in the replay itself has the right order (section 3.6): of 2,204 names checked against the arrival message, all but
-  the 17 of cards that the game announces under another name match. AI players have no deck of their own.
+  the 17 of cards that the game announces under another name match. An AI player's deck 0 is stored empty; the AI fills it at the
+  start of the game with one command 66 per card, and the same order applies.
 - **Replays up to 199293** do not contain the home city files. With those of 201696, 163 of 168 names match the arrival message.
 - With several shipments under way, each arrives 40 s after the one before, not 40 s after its order.
 - `federal_card`: that list grows with the `AddHomeCityCard` effects of each state or Mexican revolution, in order of
@@ -1027,7 +1028,7 @@ Choose a home city deck.
 | Offset | Type | Field | Description |
 |---|---|---|---|
 | 0 | u32 | `deck_id` |  |
-| 4 | u32 | `card_id` | Tech id of a card, 0xFFFFFFFF = none |
+| 4 | u32 | `card_id` | Tech id of a card that an AI player adds to the deck, 0xFFFFFFFF when a deck is picked |
 
 ### Cmd 67 — `move_all_military` — CONFIRMED
 

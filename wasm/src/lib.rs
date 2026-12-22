@@ -47,15 +47,20 @@ pub extern "C" fn summary() {
         let Some(r) = &s.replay else { return };
         let players: Vec<_> = r.players.iter().map(|p| {
             let mut commands: BTreeMap<&str, u32> = BTreeMap::new();
+            let mut ejected = 0;
             let mut minutes = vec![0u32; (r.duration_seconds / 60.0) as usize + 1];
             for a in r.actions.iter().filter(|a| a.player_slot_id == p.slot_id && !a.details.contains_key("sets_gather_point")) {
                 *commands.entry(a.command_name.as_str()).or_default() += 1;
-                if a.command_id != 37 { // control groups come in bursts and would drown the rest
+                // Control groups come in bursts and would drown the rest. Ejecting a garrison sends one command per unit.
+                let repeat = a.command_id == 14 && a.time - ejected < 100;
+                if a.command_id == 14 { ejected = a.time; }
+                if a.command_id != 37 && !repeat {
                     minutes[(a.time / 60_000) as usize] += 1;
                 }
             }
             let used = shipment::deck_used(r, p);
-            let decks: Vec<_> = p.decks.iter().enumerate().map(|(i, d)| {
+            // The game's ready-made decks are left out, unless one was played.
+            let decks: Vec<_> = p.decks.iter().enumerate().filter(|&(i, d)| d.game_id != 1 || used == Some(i)).map(|(i, d)| {
                 let cards = shipment::sorted_deck(&r.files, p.civ_id, &d.tech_ids, &d.card_names)
                     .map_or_else(|| d.card_names.clone(), |cards| cards.into_iter().map(|(_, name)| name).collect());
                 json!({ "name": d.name, "cards": cards, "used": used == Some(i) })
@@ -68,6 +73,7 @@ pub extern "C" fn summary() {
             json!({
                 "slot_id": p.slot_id, "name": p.name, "clan": p.clan, "civ": p.civ_name, "team_id": p.team_id,
                 "color": p.color, "rating": p.rating, "home_city_level": p.homecity_level, "ai": p.is_ai,
+                "starting_age": r.starting_state.players.iter().find(|s| s.slot_id == p.slot_id).map(|s| s.age),
                 "resigned": p.resigned, "resign_time": p.resign_time,
                 "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),
                 "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX),

@@ -358,7 +358,9 @@ fn parse_objects(data: &[u8], proto: &dyn Fn(u32) -> String) -> Result<(Vec<Star
             x: round(x), y: round(y), z: round(z),
         });
         r.set_pos(next);
-        r.skip(9)?;
+        if r.read_byte()? != 0 {
+            r.skip(8)?;
+        }
     }
     Ok((objects, end))
 }

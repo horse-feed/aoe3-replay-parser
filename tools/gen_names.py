@@ -12,6 +12,9 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Seen in old replays, no longer in the game.
+OLD_TECHS = {"DENatVasaKoncerz": "Koncerz"}
+
 
 def web_names(data):
     strings = {s.get("_locid"): s.text or "" for s in ElementTree.parse(data / "strings/english/stringtabley.xml").iter("string")}
@@ -31,7 +34,7 @@ def web_names(data):
             symbol = re.fullmatch(r"cStringPlayersColonyReachedAge([2-5])", s.get("symbol") or "")
             if symbol:
                 ages[int(symbol[1]) - 2].add(s.text.replace("\u00a0", " ").strip())
-    both = {"ages": [sorted(a) for a in ages], "units": names("protoy.xml", "unit"), "techs": names("techtreey.xml", "tech")}
+    both = {"ages": [sorted(a) for a in ages], "units": names("protoy.xml", "unit"), "techs": {**OLD_TECHS, **names("techtreey.xml", "tech")}}
     return json.dumps(both, ensure_ascii=False, separators=(",", ":"), sort_keys=True).replace('","', '",\n"') + "\n"
 
 

@@ -53,9 +53,13 @@ pub static COMMAND_NAMES: phf::Map<u32, &'static str> = phf_map! {
     61u32 => "set_shipment_point",
     62u32 => "trigger_ability",
     63u32 => "triggered_spawn",
+    64u32 => "trade_monopoly",
     66u32 => "deck_select",
     67u32 => "move_all_military",
     71u32 => "sell_livestock",
     72u32 => "chaos_ability_tokens",
+    73u32 => "toggle_garrison_mode",
+    78u32 => "pay_foundation",
     79u32 => "build_tp_socket",
+    80u32 => "lombard_deposit",
 };

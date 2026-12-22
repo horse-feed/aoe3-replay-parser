@@ -322,6 +322,7 @@ function charts(r) {
 
 const COMMANDS = {
   move: 'Move or target', control_group: 'Control group', train: 'Train or ship', train_build: 'Place building', research: 'Research', set_gather_point: 'Set gather point',
+  ai_chat: 'AI chat or request to an AI', pay_foundation: 'Pay for foundation', toggle_garrison_mode: 'Garrison mode on or off', lombard_deposit: 'Lombard deposit', trade_monopoly: 'Start Trade Monopoly',
   set_stance: 'Set stance', market_trade: 'Market trade', cancel: 'Cancel or eject', production_queue: 'Production queue', ability: 'Use ability', garrison: 'Garrison', delete: 'Delete', stop: 'Stop',
 };
 

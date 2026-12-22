@@ -692,7 +692,7 @@
         {"name": "recipient_slot", "type": "u32"},
         {"name": "amount", "type": "f32"},
         {"name": "tax_amount", "type": "f32"},
-        {"name": "flag", "type": "u8", "seen": [1]}
+        {"name": "flag", "type": "u8", "seen": [0, 1], "doc": "1 on the first resource of one send, 0 on the others sent with it"}
       ],
       "seen_in_builds": [386756, 608630],
       "examples": [
@@ -926,18 +926,19 @@
       "id": 41,
       "name": "ai_chat",
       "status": "confirmed",
-      "summary": "An AI player sends a chat line; one command per recipient.",
+      "summary": "A line from an AI player, one command per recipient, or a request to an allied AI from the diplomacy panel. `selected_ids` holds player slots.",
       "payload": [
-        {"name": "unknown_0", "type": "u32", "seen": [3]},
-        {"name": "unknown_4", "type": "u32", "seen": [0]},
-        {"name": "unknown_8", "type": "u32", "seen": [0]},
+        {"name": "kind", "type": "u32", "seen": [1, 3], "doc": "3 = line from an AI, 1 = request to an AI"},
+        {"name": "request_id", "type": "u32", "enum": "ai_request", "seen": [0, 1, 3, 4, 5, 7, 8, 9], "doc": "0 in a line from an AI"},
+        {"name": "argument_type", "type": "u32", "seen": [0, 1, 3, 5], "doc": "In a request: 0 resource, 1 strategy, 3 unit type, 5 position or nothing"},
         {"name": "unknown_12", "type": "i32", "seen": [-1]},
         {"name": "unknown_16", "type": "u32", "seen": [0]},
-        {"name": "prompt_id", "type": "u32", "doc": "Order of first appearance of the tag name in chatsets.xml, different per build"},
+        {"name": "prompt_id", "type": "u32", "doc": "Order of first appearance of the tag name in chatsets.xml, different per build. 0xFFFFFFFF in a request"},
         {"name": "unknown_24", "type": "u32", "seen": [0]},
-        {"name": "unknown_28", "type": "u32", "seen": [0]},
+        {"name": "value_count", "type": "u32", "seen": [0, 1], "doc": "1 in a request"},
+        {"name": "values", "type": "u32", "count": "value_count", "doc": "The resource, strategy or unit type. Left over from an earlier request if argument_type is 5"},
         {"name": "has_position", "type": "u8"},
-        {"name": "x", "type": "f32", "doc": "Uninitialized memory unless has_position is 1"},
+        {"name": "x", "type": "f32", "doc": "Uninitialized memory unless has_position is 1. Requests always have 1; only 1 (attack) and 9 (destroy) use the position"},
         {"name": "y", "type": "f32"},
         {"name": "z", "type": "f32"}
       ],
@@ -961,21 +962,73 @@
             "positions": [],
             "prompt_id": 192,
             "selected_count": 1,
-            "selected_ids": [1],
-            "unknown_0": 3,
+            "selected_ids": [
+              1
+            ],
             "unknown_12": -1,
             "unknown_16": 0,
             "unknown_24": 0,
-            "unknown_28": 0,
-            "unknown_4": 0,
-            "unknown_8": 0,
             "unknown_a": 1,
-            "unknown_c": [4294967295, 4294967295, 3],
+            "unknown_c": [
+              4294967295,
+              4294967295,
+              3
+            ],
             "unknown_d": "00",
             "unknown_e": "000000000000000000000000ffffffff",
             "x": 2.9388774082006156e-39,
             "y": 9.918370912312555e-39,
-            "z": 1.0928579586930494e-38
+            "z": 1.0928579586930494e-38,
+            "kind": 3,
+            "request_id": 0,
+            "argument_type": 0,
+            "value_count": 0,
+            "values": []
+          }
+        },
+        {
+          "build": 608630,
+          "bytes": "01290000002901000000ffffffffffffffff030000000100000001000000030000000200000001000000020000000000000002000000810000000000000000000000000000ffffffffffffffff010000000100000005000000ffffffff00000000ffffffff00000000010000008a0a000001096eb142c46c04419a6f8d43",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 41,
+            "command_id": 41,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "has_position": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "prompt_id": 4294967295,
+            "selected_count": 2,
+            "selected_ids": [
+              1,
+              2
+            ],
+            "unknown_12": -1,
+            "unknown_16": 0,
+            "unknown_24": 0,
+            "unknown_a": 1,
+            "unknown_c": [
+              4294967295,
+              4294967295,
+              3
+            ],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff",
+            "x": 88.71491241455078,
+            "y": 8.276554107666016,
+            "z": 282.87188720703125,
+            "kind": 1,
+            "request_id": 1,
+            "argument_type": 5,
+            "value_count": 1,
+            "values": [
+              2698
+            ]
           }
         }
       ]
@@ -1353,11 +1406,40 @@
     },
     {
       "id": 64,
-      "name": "unknown_64",
-      "status": "unseen",
-      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "name": "trade_monopoly",
+      "status": "confirmed",
+      "summary": "Start the Trade Monopoly countdown. It ends the match in a win after 5 minutes unless enough Trading Posts are lost.",
       "payload": [],
-      "seen_in_builds": []
+      "seen_in_builds": [608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01400000004001000000ffffffffffffffff03000000010000000100000003000000000000000000000002000000810000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 64,
+            "command_id": 64,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 0,
+            "selected_ids": [],
+            "unknown_a": 1,
+            "unknown_c": [
+              4294967295,
+              4294967295,
+              3
+            ],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
     },
     {
       "id": 65,
@@ -1520,11 +1602,81 @@
     },
     {
       "id": 73,
-      "name": "unknown_73",
-      "status": "unseen",
-      "summary": "Never seen in a replay. The size comes from an older community parser.",
+      "name": "toggle_garrison_mode",
+      "status": "confirmed",
+      "summary": "Switch the selected building between gathering and garrisoning its gatherers, such as a Hacienda. The command is the same in both directions.",
       "payload": [],
-      "seen_in_builds": []
+      "seen_in_builds": [608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01490000004901000000ffffffffffffffff0300000001000000010000000000000001000000a10104000000000004000000a100000000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 73,
+            "command_id": 73,
+            "extra": 1,
+            "flag_bytes": 4,
+            "has_extra": 1,
+            "order_flags": "a1000000",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [
+              262561
+            ],
+            "unknown_a": 1,
+            "unknown_c": [
+              4294967295,
+              4294967295,
+              3
+            ],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
+    },
+    {
+      "id": 78,
+      "name": "pay_foundation",
+      "status": "confirmed",
+      "summary": "Pay for the selected foundation, placed for free by an Architect, so that villagers can build it.",
+      "payload": [],
+      "seen_in_builds": [608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "014e0000004e01000000ffffffffffffffff0300000001000000010000000000000001000000b80b08000000000002000000810000000000000000000000000000ffffffffffffffff",
+          "decoded": {
+            "ai_plan_id": -1,
+            "command_code": 78,
+            "command_id": 78,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 0,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "selected_count": 1,
+            "selected_ids": [
+              527288
+            ],
+            "unknown_a": 1,
+            "unknown_c": [
+              4294967295,
+              4294967295,
+              3
+            ],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
     },
     {
       "id": 79,
@@ -1561,11 +1713,47 @@
     },
     {
       "id": 80,
-      "name": "unknown_80",
-      "status": "unseen",
-      "summary": "Never seen in a replay. The size comes from an older community parser.",
-      "payload": [{"name": "unknown_0", "type": "bytes", "count": 8}],
-      "seen_in_builds": []
+      "name": "lombard_deposit",
+      "status": "confirmed",
+      "summary": "Deposit resources in the Lombards. One click deposits 250.",
+      "payload": [
+        {"name": "resource_type", "type": "u32", "enum": "resource"},
+        {"name": "amount", "type": "f32", "seen": [250.0]}
+      ],
+      "seen_in_builds": [608630],
+      "examples": [
+        {
+          "build": 608630,
+          "bytes": "01500000005001000000ffffffffffffffff0300000001000000010000000300000001000000010000000000000002000000810000000000000000000000000000ffffffffffffffff0200000000007a43",
+          "decoded": {
+            "ai_plan_id": -1,
+            "amount": 250.0,
+            "command_code": 80,
+            "command_id": 80,
+            "extra": 1,
+            "flag_bytes": 2,
+            "has_extra": 1,
+            "order_flags": "8100",
+            "order_type": 3,
+            "player_slot_id": 1,
+            "position_count": 0,
+            "positions": [],
+            "resource_type": 2,
+            "selected_count": 1,
+            "selected_ids": [
+              1
+            ],
+            "unknown_a": 1,
+            "unknown_c": [
+              4294967295,
+              4294967295,
+              3
+            ],
+            "unknown_d": "00",
+            "unknown_e": "000000000000000000000000ffffffff"
+          }
+        }
+      ]
     }
   ],
   "enums": {
@@ -1664,6 +1852,15 @@
       "36": "VolleyInsurgente",
       "37": "ShipStealth"
     },
+    "ai_request": {
+      "1": "attack",
+      "3": "tribute",
+      "4": "tribute over time",
+      "5": "cancel all",
+      "7": "train units",
+      "8": "strategy",
+      "9": "destroy a building"
+    },
     "cheat": {
       "0": "medium rare please",
       "1": "<censored>",
@@ -1672,11 +1869,13 @@
       "4": "nova & orion",
       "5": "A recent study indicated that 100% of herdables are obese",
       "6": "x marks the spot",
+      "7": "blah blah blah",
       "8": "this is too hard",
       "9": "speed always wins",
       "10": "sooo good",
       "11": "o Canada 2005",
       "12": "wee ooh wee ooh",
+      "13": "tuck tuck tuck",
       "14": "where's that axe?",
       "15": "ya gotta make do with what ya got",
       "16": "we <3 fluffy!1!",
@@ -1685,6 +1884,7 @@
       "19": "mustard relish and burning oil",
       "20": "ding ding ding",
       "21": "a whole lot of love",
+      "22": "ms screenshot toggle",
       "23": "cowhax",
       "24": "social media",
       "25": "I spit on you",

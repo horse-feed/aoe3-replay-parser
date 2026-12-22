@@ -50,7 +50,7 @@ fn payload_size(cmd_id: u32) -> Option<usize> {
         71 => Some(4),
         72 => Some(16),
         73 => Some(0),
-        80 => Some(8),
+        78 => Some(0),
         _ => None,
     }
 }
@@ -94,6 +94,20 @@ impl OrderFlags {
     fn shipment_cancel(&self) -> bool { self.0 & 0x4_0000 != 0 }
 }
 
+/// What a human asks of an allied AI, cmd 41.
+fn ai_request_name(id: u32) -> &'static str {
+    match id {
+        1 => "attack",
+        3 => "tribute",
+        4 => "tribute_over_time",
+        5 => "cancel_all",
+        7 => "train",
+        8 => "strategy",
+        9 => "destroy_building",
+        _ => "unknown",
+    }
+}
+
 // Phrases for cmd 44, from build 608630 test games.
 fn cheat_name(id: u32) -> Option<&'static str> {
     Some(match id {
@@ -104,11 +118,13 @@ fn cheat_name(id: u32) -> Option<&'static str> {
         4 => "nova & orion",
         5 => "A recent study indicated that 100% of herdables are obese",
         6 => "x marks the spot",
+        7 => "blah blah blah",
         8 => "this is too hard",
         9 => "speed always wins",
         10 => "sooo good",
         11 => "o Canada 2005",
         12 => "wee ooh wee ooh",
+        13 => "tuck tuck tuck", // not typed; the only phrase left for the only id left
         14 => "where's that axe?",
         15 => "ya gotta make do with what ya got",
         16 => "we <3 fluffy!1!",
@@ -117,6 +133,7 @@ fn cheat_name(id: u32) -> Option<&'static str> {
         19 => "mustard relish and burning oil",
         20 => "ding ding ding",
         21 => "a whole lot of love",
+        22 => "ms screenshot toggle",
         23 => "cowhax",
         24 => "social media",
         25 => "I spit on you",
@@ -569,7 +586,7 @@ fn parse_subcommand(
             r.skip(5)?; // 4 (skip) + 4 (read) + 5 (skip) = 13
         }
         19 => {
-            // tribute: 17 bytes = u32(resource_type) + u32(recipient_slot) + f32(amount) + f32(tax_amount) + u8(flag)
+            // tribute: 17 bytes = u32(resource_type) + u32(recipient_slot) + f32(amount) + f32(tax_amount) + u8(1 on the first resource of one send, 0 on the others)
             let resource_type = r.read_u32()?;
             let recipient_slot = r.read_u32()?;
             let amount = r.read_f32()?;
@@ -607,53 +624,53 @@ fn parse_subcommand(
             details.insert("group".into(), Value::from(group));
         }
         41 => {
-            // ai_chat - an AI player sends a chat statement
-            // (aiCommsSendStatement / aiCommsSendStatementWithVector in
-            // AI\core\aiChats.xs, plus engine-sent prompts such as tribute
-            // thanks). Same command id as "taunt" in the AoM branch of the
-            // engine, which is also 45 bytes (11 x i32 + i8).
-            // 45 bytes (ctrl == 3, the only form observed):
-            //   u32 ctrl (3), u32 0, u32 0, i32 -1,
-            //   u32 0, u32 prompt_id, u32 0, u32 0,
-            //   u8 has_position, 12 bytes (3 x f32 x/y/z if has_position == 1,
-            //   else uninitialized memory - string fragments observed).
+            // ai_chat - a line from an AI player (kind 3), or a request to an
+            // allied AI made in the diplomacy panel (kind 1). selected_ids holds
+            // player slots here.
+            // 45 bytes + 4 per value: u32 kind, u32 request, u32 argument type,
+            // i32 -1, u32 0, u32 prompt_id (-1 in a request), u32 0, u32 count,
+            // count x u32, u8 has_position, 3 x f32 (uninitialized without one).
             // prompt_id indexes the chatsets.xml prompt table (see
-            // lookup::ai_prompt_name). Evidence: 113 = ToAllyThanksForWood
-            // fires 17 ms after a 100-wood tribute to that AI; 184/187 fire
-            // ~37 ms after the human's age-up; has_position == 1 only for the
-            // prompts the script sends with a vector (146, 182).
-            // The old 16-byte decode under-consumed; when cmd 41 was not the
-            // last subcommand in its frame the stream desynced and emitted a
-            // garbage action (set_rally_For_barracks_and_tc, t=19192). The
-            // 45-byte size is proven there: the next subcommand parses
-            // correctly at payload+45.
-            let ctrl = r.read_u32()?;
-            r.skip(8 + 4)?;
-            if ctrl == 1 {
-                // Never observed; retained from the original decode.
-                let v = r.read_u32()?;
-                if v == 1 {
-                    r.skip(4)?;
+            // lookup::ai_prompt_name): 113 = ToAllyThanksForWood comes 17 ms
+            // after a 100-wood tribute to that AI.
+            // Arguments the request does not use keep the value of an earlier one.
+            let kind = r.read_u32()?;
+            let request = r.read_u32()?;
+            let argument = r.read_u32()?;
+            r.skip(4 + 4)?;
+            let prompt_id = r.read_u32()?;
+            r.skip(4)?;
+            let count = r.read_u32()?;
+            if count > 500 {
+                return Err(ParseError::Parse(format!("ai_chat value count too large: {}", count)));
+            }
+            let mut values = Vec::with_capacity(count as usize);
+            for _ in 0..count {
+                values.push(r.read_u32()?);
+            }
+            let has_position = r.read_byte()? == 1;
+            let position = (r.read_f32()?, r.read_f32()?, r.read_f32()?);
+            let is_request = kind == 1;
+            if is_request {
+                details.insert("request".into(), Value::from(ai_request_name(request)));
+                details.insert("request_id".into(), Value::from(request));
+                match (argument, values.first()) {
+                    (0, Some(&v)) => { details.insert("resource_name".into(), Value::from(resource_name(v))); }
+                    (1, Some(&v)) => { details.insert("strategy_id".into(), Value::from(v)); }
+                    (3, Some(&v)) => { details.insert("unit_type_id".into(), Value::from(v)); }
+                    _ => {}
                 }
-                r.skip(13)?;
             } else {
-                r.skip(4)?; // u32 0
-                let prompt_id = r.read_u32()?;
-                r.skip(8)?; // u32 0, u32 0
-                let flag = r.read_byte()?;
                 details.insert("prompt_id".into(), Value::from(prompt_id));
                 details.insert("prompt_name".into(), Value::from(ai_prompt_name(prompt_id)));
-                details.insert("has_position".into(), Value::from(flag == 1));
-                if flag == 1 {
-                    let x = r.read_f32()?;
-                    let y = r.read_f32()?;
-                    let z = r.read_f32()?;
-                    details.insert("x".into(), Value::from(round2(x)));
-                    details.insert("y".into(), Value::from(round2(y)));
-                    details.insert("z".into(), Value::from(round2(z)));
-                } else {
-                    r.skip(12)?; // uninitialized bytes
-                }
+            }
+            if !is_request {
+                details.insert("has_position".into(), Value::from(has_position));
+            }
+            if has_position && (!is_request || matches!(request, 1 | 9)) {
+                details.insert("x".into(), Value::from(round2(position.0)));
+                details.insert("y".into(), Value::from(round2(position.1)));
+                details.insert("z".into(), Value::from(round2(position.2)));
             }
         }
         46 => {
@@ -819,6 +836,15 @@ fn parse_subcommand(
             details.insert("entity_id".into(), Value::from(r.read_u32()?));
             details.insert("unknown_id".into(), Value::from(r.read_u32()?));
             r.skip(4)?;
+            insert_raw(&mut details, r, start);
+        }
+        80 => {
+            // lombard_deposit - u32 resource, f32 amount (250 per click)
+            let start = r.pos();
+            let resource_type = r.read_u32()?;
+            details.insert("resource_type".into(), Value::from(resource_type));
+            details.insert("resource_name".into(), Value::from(resource_name(resource_type)));
+            details.insert("amount".into(), Value::from(round2(r.read_f32()?)));
             insert_raw(&mut details, r, start);
         }
         _ => {

@@ -521,9 +521,10 @@ Send resources to another player.
 | 4 | u32 | `recipient_slot` |  |
 | 8 | f32 | `amount` |  |
 | 12 | f32 | `tax_amount` |  |
-| 16 | u8 | `flag` | Always 1 |
+| 16 | u8 | `flag` | 1 on the first resource of one send, 0 on the others |
 
-- The tax was 20% in the Discovery Age and 14% after three age-ups: each age takes off 2 points (`tributePenalty` in `techtreey.xml`). Only two tributes were seen.
+- One command per resource. Three resources sent with one click gave three commands at the same time, with flags 1, 0, 0.
+- The tax was 20% in the Discovery Age and 14% after three age-ups: each age takes off 2 points (`tributePenalty` in `techtreey.xml`).
 
 ### Cmd 23 — `wall_to_gate_transform` — CONFIRMED
 
@@ -619,30 +620,44 @@ Assign or select a control group.
 
 ### Cmd 41 — `ai_chat` — CONFIRMED
 
-An AI player sends a chat line; one command per recipient.
+A line from an AI player, one command per recipient, or a request to an allied AI from the diplomacy panel.
+`selected_ids` holds player slots here.
 
 **Seen in builds:** 386756, 608630
 
-**Payload:** 45 bytes
+**Payload:** 45 bytes, plus 4 per value
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `unknown_0` | Always 3 |
-| 4 | u32 | `unknown_4` | Always 0 |
-| 8 | u32 | `unknown_8` | Always 0 |
+| 0 | u32 | `kind` | 3 = line from an AI, 1 = request to an AI |
+| 4 | u32 | `request_id` | See `ai_request` below; 0 in a line from an AI |
+| 8 | u32 | `argument_type` | In a request: 0 resource, 1 strategy, 3 unit type, 5 position or nothing |
 | 12 | i32 | `unknown_12` | Always -1 |
 | 16 | u32 | `unknown_16` | Always 0 |
-| 20 | u32 | `prompt_id` | Order of first appearance of the tag name in chatsets.xml, different per build |
+| 20 | u32 | `prompt_id` | Order of first appearance of the tag name in chatsets.xml, different per build. 0xFFFFFFFF in a request |
 | 24 | u32 | `unknown_24` | Always 0 |
-| 28 | u32 | `unknown_28` | Always 0 |
-| 32 | u8 | `has_position` |  |
-| 33 | f32 | `x` | Uninitialized memory unless has_position is 1 |
-| 37 | f32 | `y` |  |
-| 41 | f32 | `z` |  |
+| 28 | u32 | `value_count` | 0 from an AI, 1 in a request |
+| 32 | u32 x value_count | `values` | The resource, strategy or unit type |
+| 32 + 4n | u8 | `has_position` | Requests always have 1 |
+| 33 + 4n | f32 | `x` | Uninitialized memory unless has_position is 1 |
+| 37 + 4n | f32 | `y` |  |
+| 41 + 4n | f32 | `z` |  |
+
+| `ai_request` | Button | Argument |
+|---|---|---|
+| 1 | attack | position |
+| 3 | tribute | resource |
+| 4 | tribute over time | resource |
+| 5 | cancel all | nothing |
+| 7 | train units | unit type; 2698 was infantry |
+| 8 | strategy | strategy; 1 was the quick attack |
+| 9 | destroy a building | position |
 
 - `prompt_id` counts the distinct `<Tag name="...">` of `Game/AI/chatsets.xml` in order of first appearance. A 100 wood
   tribute to an AI is answered 17 ms later by prompt 113, `ToAllyThanksForWood`.
 - Names of prompts 91, 100 and 136 are tentative.
+- Requests come from one test game with one click per button. Fields a request does not use keep the value of an earlier
+  request: "cancel all" carried the position of the "destroy" before it. 2 and 6 were not seen.
 - Never seen in games without AI players.
 
 ### Cmd 44 — `cheat` — CONFIRMED
@@ -659,7 +674,9 @@ A cheat code was entered. Single player only.
 | 4 | u32 | `unknown_b` | 2 from slot 1, 1 from slot 0 |
 
 - **By build:** all phrases were typed on 608630. The list is part of the executable and may shift. 386756 replays contain only 33 and 9.
-- 36 to 42 and 56 to 62 were not typed; they fill the gaps up to the next known phrase exactly. **Open:** 7, 13, 22.
+- 36 to 42 and 56 to 62 were not typed; they fill the gaps up to the next known phrase exactly. 13 was not typed either: it
+  is the only id left for the only phrase left in a public list of all 64.
+- 7 wins the match at once. 22 had no visible effect.
 
 | `cheat` | Phrase |
 |---|---|
@@ -670,11 +687,13 @@ A cheat code was entered. Single player only.
 | 4 | nova & orion |
 | 5 | A recent study indicated that 100% of herdables are obese |
 | 6 | x marks the spot |
+| 7 | blah blah blah |
 | 8 | this is too hard |
 | 9 | speed always wins |
 | 10 | sooo good |
 | 11 | o Canada 2005 |
 | 12 | wee ooh wee ooh |
+| 13 | tuck tuck tuck |
 | 14 | where's that axe? |
 | 15 | ya gotta make do with what ya got |
 | 16 | we &lt;3 fluffy!1! |
@@ -683,6 +702,7 @@ A cheat code was entered. Single player only.
 | 19 | mustard relish and burning oil |
 | 20 | ding ding ding |
 | 21 | a whole lot of love |
+| 22 | ms screenshot toggle |
 | 23 | cowhax |
 | 24 | social media |
 | 25 | I spit on you |
@@ -866,11 +886,16 @@ What a trigger_ability produced.
 
 - `civ_group` 12 was seen once, for Portuguese.
 
-### Cmd 64 — `unknown_64` — UNSEEN
+### Cmd 64 — `trade_monopoly` — CONFIRMED
 
-Never seen in a replay. The size comes from an older community parser.
+Start the Trade Monopoly countdown. It ends the match in a win after 5 minutes unless enough Trading Posts are lost.
+
+**Seen in builds:** 608630
 
 **Payload:** none
+
+- One test: clicked at 7:04 on a Trading Post, with 5 of 9 sites held. The game answers "Team … has 5 Trading Posts and will win
+  in 05:00". Nothing is selected in the command.
 
 ### Cmd 65 — `unknown_65` — UNSEEN
 
@@ -941,11 +966,26 @@ Two in a row follow the Chaos ability of Hausa and Ethiopians.
 
 - Two commands with consecutive entity ids, 130 to 390 ms after the same player used Chaos (command 12).
 
-### Cmd 73 — `unknown_73` — UNSEEN
+### Cmd 73 — `toggle_garrison_mode` — CONFIRMED
 
-Never seen in a replay. The size comes from an older community parser.
+Switch the selected building between gathering and garrisoning its gatherers, such as a Hacienda. The command is the same in both directions.
+
+**Seen in builds:** 608630
 
 **Payload:** none
+
+- Two clicks on a Hacienda, on and off again, gave identical commands. The state has to be counted.
+- What the Hacienda gathers or produces is `change_mode`.
+
+### Cmd 78 — `pay_foundation` — CONFIRMED
+
+Pay for the selected foundation, placed for free by an Architect, so that villagers can build it.
+
+**Seen in builds:** 608630
+
+**Payload:** none
+
+- One test: an Italian Architect placed a Market, then the button was clicked with the foundation selected.
 
 ### Cmd 79 — `build_tp_socket` — CONFIRMED
 
@@ -955,15 +995,20 @@ Build a Trading Post without the explorer.
 
 **Payload:** none
 
-### Cmd 80 — `unknown_80` — UNSEEN
+### Cmd 80 — `lombard_deposit` — CONFIRMED
 
-Never seen in a replay. The size comes from an older community parser.
+Deposit resources in the Lombards. One click deposits 250.
+
+**Seen in builds:** 608630
 
 **Payload:** 8 bytes
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | bytes x 8 | `unknown_0` |  |
+| 0 | u32 | `resource_type` | See `resource`, section 7 |
+| 4 | f32 | `amount` | Always 250.0 |
+
+- Three clicks (food, wood, coin) gave resources 2, 1 and 0. Nothing tells which Lombard was used.
 
 ## 7. Lists
 
@@ -1055,8 +1100,7 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 
 ## 8. Open questions
 
-- Command 44: cheats 7, 13 and 22.
 - Command 0: the distance-like number in 70 moves.
-- Commands 6, 24, 26, 64, 65, 73 and 80: never seen.
+- Commands 6, 24, 26 and 65: never seen.
 - The build in which `train` and `set_stance` grew. A replay from any build between 386757 and 608481 would help.
 - World state: most of the player blocks, map triggers and the AI memory.

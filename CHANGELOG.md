@@ -4,6 +4,14 @@
 
 Command 67 is `move_all_military` (was `unknown_67`), confirmed in a test game on build 608630.
 
+Four more commands, each from a test game on build 608630: 64 is `trade_monopoly`, 73 `toggle_garrison_mode` (Hacienda),
+78 `pay_foundation` (Italian Architects) and 80 `lombard_deposit`.
+
+`ai_chat` is also a player's request to an allied AI, with one field more. Such frames were cut short before.
+Fields `unknown_0`, `unknown_4`, `unknown_8` and `unknown_28` of the spec are now `kind`, `request_id`, `argument_type` and `value_count`.
+
+The `flag` of `tribute` marks the first resource of one send. All 64 cheats have names; 13 was not typed.
+
 Resource 0 in `tribute` is coin, not food. Market trades were not affected.
 
 The description says that chat messages with time 0 can come from the match before.

@@ -173,7 +173,10 @@ function contents(t) {
     const count = Math.max(1, known.units.length > 1 ? 1 : Math.round(t.amount)), list = [...new Set(known.units)].map((u) => english('units', u)).join(', ');
     return `+${count} ${list}`;
   }
-  return t.reward === 'hitpoints' ? `+${Math.round((t.amount - 1) * 100)}% ${t.name === 'ypBuildingHP' ? 'building' : 'explorer'} hitpoints` : 'Upgrade';
+  const more = `+${Math.round((t.amount - 1) * 100)}%`;
+  if (t.reward === 'hitpoints') return `${more} ${t.name === 'ypBuildingHP' ? 'building' : 'explorer'} hitpoints`;
+  if (t.reward === 'speed') return `${more} explorer speed`;
+  return known?.text ?? (/TradingPost1$|Capturable2$/.test(t.name) ? 'Trading Post' : 'Upgrade');
 }
 
 /** The same with the game's picture of the resource. */

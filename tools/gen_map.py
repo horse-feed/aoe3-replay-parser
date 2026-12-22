@@ -4,7 +4,7 @@
 
 DATA_DIR is what extract_game_data.py wrote. Writes web/ground/*.webp (named by content) and
 web/map.json: {"ground": {terrain name: image}, "water": {name: color},
-"objects": {unit name: kind}}. Needs lz4 and Pillow.
+"objects": {unit name: kind}, "treasures": {treasure name: what it holds}}. Needs lz4 and Pillow.
 """
 import hashlib
 import io
@@ -40,6 +40,35 @@ def small_picture(ddt):
     level = (width // SIZE).bit_length() - 1
     offset, length = struct.unpack_from("<II", ddt, 16 + 8 * level)
     return Image.frombytes("RGBA", (width >> level, height >> level), ddt[offset:offset + length], "bcn", 1).convert("RGB")
+
+
+TREASURES = {  # what the technology of a treasure does, from its effects: the game's own texts are long and partly wrong
+    "afTreasureTrickle": "+0.45 coin per second", "deTreasureTrickleCoin": "+0.25 coin per second",
+    "afTreasureTrickleWood": "+0.375 wood per second", "afTreasureTrickleFood": "+0.63 food per second",
+    "afTreasureTrickleXP": "+0.25 XP per second",
+    "ypDecreaseFoodCostsNugget": "−5% food costs", "ypDecreaseCoinCostsNugget": "−5% coin costs",
+    "ypDecreaseInfantryCostsNugget": "−5% infantry costs", "euTreasureTechInfCavFoodCost": "−5% infantry and cavalry food costs",
+    "euTreasureTechMercCost": "−15% mercenary costs", "deWarshipCost": "−5% warship costs",
+    "deChopTreasureTech": "+15% wood gathering", "euTreasureTechWoodBuff": "+10% wood gathering",
+    "euTreasureTechBerryBuff": "+25% berry gathering", "euTreasureTechFarmBuff": "+5% farm and mill gathering", "ypNuggetShipGather": "+3% fishing",
+    "ypBuildingSpeedNugget": "−5% building time", "afBuildingSpeedNugget": "−10% building time",
+    "ypNuggetCavTrainSpeed": "−5% cavalry training time", "ypNuggetShipBuilding": "−5% warship training time",
+    "ypPopulationCapBonus": "+5 maximum population", "afTreasureTCBL": "+1 Covered Wagon, +1 Town Center limit",
+    "DEUnknownLouisianaNugget": "+1 Covered Wagon, +1 Town Center limit for the team", "DEUnknownTeamMiner": "+1 Miner for the team",
+    "ypLandSurvey": "All mines revealed", "ypTreasureMap": "All treasures revealed", "ypNuggetShipLOS": "+4 ship line of sight",
+    "ypNuggetCavHP": "+5% cavalry hitpoints", "euTreasureTechCavHP": "+10% cavalry hitpoints",
+    "ypNuggetInfantryHP": "+5% infantry hitpoints", "bpTreasureTechInfHP": "+10% infantry hitpoints",
+    "euTreasureTechRifleInfantryBonusHP": "+10 skirmisher hitpoints", "ypSettlerHPNugget": "+15% villager hitpoints",
+    "euTreasureTechArtilleryHP": "+10% artillery hitpoints", "ypNuggetShipHP": "+5% warship hitpoints", "euTreasureTechExplorerbonusHP": "+50 explorer hitpoints",
+    "ypNuggetCavSpeed": "+5% cavalry speed", "euTreasureTechCavSpeed": "+10% cavalry speed", "euTreasureTechCavSpeed2": "+5% cavalry speed",
+    "euTreasureTechInfantrySpeed": "+10% infantry speed", "euTreasureTechArtilleryWagonSpeed": "+10% artillery and wagon speed",
+    "euTreasureTechInfAtk": "+5% infantry attack", "euTreasureTechInfMeleeAtk": "+10% infantry melee attack", "deYoditTech": "+3 infantry siege attack",
+    "ypNuggetCavSiege": "+10% cavalry siege attack", "ypNuggetCavVilBonus": "+0.25x hand cavalry damage against villagers",
+    "euTreasureTechArtilleryAtk": "+10% artillery attack", "euTreasureTechArtilleryBonusDmg": "+0.25x artillery damage against buildings",
+    "euTreasureTechWarshipAtk": "+15% warship attack", "deWarshipAttack": "+5% warship attack", "deWarshipROF": "+5% warship attack speed",
+    "deShakaTech": "+50% explorer attack", "euTreasureTechHeroAtk": "+25% explorer attack", "bpTreasureTechHeroMelee": "+15% explorer melee attack",
+    "euTreasureTechExplorerCavCounter": "+0.5x explorer damage against heavy cavalry", "euTreasureTechHealBuff": "+25% healing",
+}
 
 
 def main():
@@ -87,11 +116,11 @@ def main():
         kind = next((k for k, any_of in KINDS if types & any_of), None)
         if kind:
             objects[unit.get("name")] = kind
-    treasures = {}  # what a treasure other than a resource holds: units, or a technology
+    treasures = {}  # what a treasure other than a resource holds: units, or the effect of a technology
     for t in ElementTree.parse(data / "nuggets.xml").iter("nugget"):
         units = [u.text for u in t.iterfind("convertunit/unit")] or ([t.findtext("unittype")] if t.findtext("type") == "SpawnUnit" else [])
         if units or t.findtext("tech"):
-            treasures[t.findtext("name")] = {"units": units} if units else {"tech": t.findtext("tech")}
+            treasures[t.findtext("name")] = {"units": units} if units else {"text": TREASURES[t.findtext("tech")]}
     text = json.dumps({"ground": ground, "water": water, "objects": objects, "treasures": treasures}, ensure_ascii=False, separators=(",", ":")).replace('",', '",\n')
     (ROOT / "web/map.json").write_bytes((text + "\n").encode("utf8"))
     print(len(ground), "ground types,", len(set(ground.values())), "images,", len(water), "waters,", {k: sum(v == k for v in objects.values()) for k, _ in KINDS})

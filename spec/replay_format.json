@@ -1,6 +1,6 @@
 {
   "title": "Age of Empires III: Definitive Edition replay format (.age3Yrec)",
-  "spec_version": "1.0.0",
+  "spec_version": "1.0.1",
   "about": "Machine-readable layout. REPLAY_FORMAT.md is the companion for reading, with the evidence and the parts of the world state that this file leaves out. The repository tests decode replays with this file alone and compare the result with the parser.",
   "builds": {
     "verified": [
@@ -9,7 +9,7 @@
       {"build": 305820, "replays": 5, "recorded": "2023-10"},
       {"build": 386756, "replays": 164, "recorded": "2024-02 to 2026-03"},
       {"build": 608482, "replays": 1, "recorded": "2026-10", "note": "Studied earlier; the replay is no longer available for testing"},
-      {"build": 608630, "replays": 8, "recorded": "2026-11 to 2026-12"}
+      {"build": 608630, "replays": 9, "recorded": "2026-11 to 2026-12"}
     ],
     "gaps": "No replay from builds 386757 to 608481 has been seen. A change dated 608482 may have come in anywhere in that gap.",
     "changes": [
@@ -50,7 +50,7 @@
     },
     "seen": "Every value observed so far. A different value is worth reporting.",
     "unknown_*": "Meaning not known; the number is the offset in the payload.",
-    "status": {"confirmed": "controlled test or full agreement across the replays", "unknown": "layout known, purpose not", "unseen": "no occurrence"}
+    "status": {"confirmed": "controlled test or full agreement across the replays", "unseen": "no occurrence"}
   },
   "container": [
     {"name": "magic", "type": "bytes", "count": 4, "doc": "ASCII \"l33t\""},
@@ -1404,15 +1404,19 @@
     },
     {
       "id": 67,
-      "name": "unknown_67",
-      "status": "unknown",
-      "summary": "A place on the map, purpose unknown. Not the map flare, which is a chat message. Multiplayer only.",
-      "payload": [{"name": "x", "type": "f32", "doc": "A place on the ground"}, {"name": "y", "type": "f32"}, {"name": "z", "type": "f32"}],
-      "seen_in_builds": [234693, 386756],
+      "name": "move_all_military",
+      "status": "confirmed",
+      "summary": "Send all military units to a place, whatever is selected: the \"Move all Military\" hotkey.",
+      "payload": [
+        {"name": "x", "type": "f32", "doc": "Where to; y is the height of the ground, or -1.0"},
+        {"name": "y", "type": "f32"},
+        {"name": "z", "type": "f32"}
+      ],
+      "seen_in_builds": [234693, 386756, 608630],
       "examples": [
         {
-          "build": 386756,
-          "bytes": "01430000004301000000ffffffffffffffff030000000100000001000000030000000000000000000000040000008100010000000000000000000000000000ffffffffffffffff341e82430016763eb6eec142",
+          "build": 608630,
+          "bytes": "01430000004301000000ffffffffffffffff030000000100000001000000030000000000000000000000040000008100010000000000000000000000000000ffffffffffffffffd847504390bad140d1e21c43",
           "decoded": {
             "ai_plan_id": -1,
             "command_code": 67,
@@ -1431,9 +1435,9 @@
             "unknown_c": [4294967295, 4294967295, 3],
             "unknown_d": "00",
             "unknown_e": "000000000000000000000000ffffffff",
-            "x": 260.2359619140625,
-            "y": 0.24031829833984375,
-            "z": 96.96623229980469
+            "x": 208.2806396484375,
+            "y": 6.554023742675781,
+            "z": 156.88600158691406
           }
         }
       ]

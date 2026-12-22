@@ -1,6 +1,6 @@
 # Age of Empires III: Definitive Edition replay format
 
-Spec version 1.0.0. This is an unofficial description of `.age3Yrec` files, worked out from replays, the game's data files
+Spec version 1.0.1. This is an unofficial description of `.age3Yrec` files, worked out from replays, the game's data files
 and controlled test games. It is not from the game's makers.
 
 **Programs and agents:** use [replay_format.json](replay_format.json), which describes the command stream completely enough to decode it.
@@ -25,7 +25,7 @@ replay (section 3.1), for example `AoE3DE_s.exe 608630`. `rec_format_version` ha
 | 305820 | 5 | 2023-10 | Layout; names from the tables in the replay |
 | 386756 | 164 | 2024-02 to 2026-03 | Layout and meaning, plus about 60 controlled test games |
 | 608482 | 1 | 2026-10 | Studied earlier; no longer available for the automatic test |
-| 608630 | 8 | 2026-11 to 2026-12 | Layout and meaning, controlled test games |
+| 608630 | 9 | 2026-11 to 2026-12 | Layout and meaning, controlled test games |
 
 "Layout" means that every byte of the command stream was decoded from the JSON file alone, with no gaps, and that every
 command agreed with the parser. Statements here without a build hold for all builds in this table.
@@ -259,7 +259,7 @@ An entity id is `generation * 0x40000 + index`.
 
 ## 6. Commands
 
-**CONFIRMED:** shown by a controlled test game or by agreement across all replays. **UNKNOWN:** the layout is known, the purpose is not. **UNSEEN:** never found; the size comes from an older community parser.
+**CONFIRMED:** shown by a controlled test game or by agreement across all replays. **UNSEEN:** never found; the size comes from an older community parser.
 
 Fields named `unknown_N` have no known meaning; N is the offset. "Always" means in every replay studied.
 
@@ -885,22 +885,22 @@ Choose a home city deck.
 | 0 | u32 | `deck_id` |  |
 | 4 | u32 | `card_id` | Tech id of a card, 0xFFFFFFFF = none |
 
-### Cmd 67 — `unknown_67` — UNKNOWN
+### Cmd 67 — `move_all_military` — CONFIRMED
 
-A place on the map, purpose unknown. Not the map flare, which is a chat message. Multiplayer only.
+Send all military units to a place, whatever is selected: the "Move all Military" hotkey.
 
-**Seen in builds:** 234693, 386756
+**Seen in builds:** 234693, 386756, 608630
 
 **Payload:** 12 bytes
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | f32 | `x` | A place on the ground |
+| 0 | f32 | `x` | Where to; y is the height of the ground, or -1.0 |
 | 4 | f32 | `y` |  |
 | 8 | f32 | `z` |  |
 
-- 18 uses in 12 multiplayer games, by one player in each, some of them the recorder's opponent. `y` is the height of the
-  ground there, or -1.0. In a test game with two map flares it did not occur.
+- The prefix lists no units, so the replay does not say which ones went.
+- Clicked in a test game on 608630 in which it was the only order. The hotkey is Alt+Y in the legacy layout.
 
 ### Cmd 71 — `sell_livestock` — CONFIRMED
 
@@ -1045,7 +1045,6 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 
 ## 8. Open questions
 
-- Command 67: what players do to send it.
 - Command 44: cheats 7, 13 and 22.
 - Command 0: the distance-like number in 70 moves.
 - Commands 6, 24, 26, 64, 65, 73 and 80: never seen.

@@ -804,7 +804,7 @@ fn parse_subcommand(
             insert_raw(&mut details, r, start);
         }
         67 => {
-            // purpose unknown (not the map flare, which is a chat message) - 3 x f32: a point on the ground
+            // move_all_military - 3 x f32: a point on the ground
             let start = r.pos();
             for key in ["x", "y", "z"] {
                 let v = r.read_f32()?;

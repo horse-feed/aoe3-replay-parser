@@ -18,7 +18,7 @@ The game is patched often and the format changes with it. One parser reads all o
 | 305820 | 2023-10 | 5 |
 | 386756 | 2024-02 to 2026-03 | 164 |
 | 608482 | 2026-10 | 1 |
-| 608630 | 2026-11 to 2026-12 | 8 |
+| 608630 | 2026-11 to 2026-12 | 9 |
 
 For any other build the parser does its best and says so in `warnings`. What changed in which build is in
 [section 1 of the format description](spec/REPLAY_FORMAT.md#1-versions). [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a build.

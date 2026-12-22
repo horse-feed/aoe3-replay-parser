@@ -2,7 +2,12 @@
 
 ## Unreleased, spec 1.0.1
 
-Checked with four more builds: 208935, 214822, 226593 and 357687. Builds before 208935 do not decode completely yet.
+Checked with five more builds: 208935, 214822, 226593, 254934 and 357687.
+
+Replays from before August 2022 are read completely: 30 builds from 132601 to 207050, with decks, starting map, treasures and
+techs. `rec_format_version` is 4 there. The spec lists what changed between them (section 1.2). In these builds `modifier_id`, `shipment_type` and
+`extra_flag` can be missing. Abilities up to build 174943 and native civs up to 207050 have no name, because their numbers meant something else.
+Field `federal_card` of `train` is a u8 in the spec, not a u16; the byte after it is `unknown_15`.
 
 One click of `lombard_deposit` was 300 in build 208935; it is 250 from 305820 on.
 

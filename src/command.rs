@@ -69,6 +69,34 @@ fn resource_name(id: u32) -> &'static str {
 /// set_stance is 12 bytes from this build at the latest, 8 up to 386756.
 const FIRST_KNOWN_LONG_STANCE_BUILD: u32 = 608482;
 
+/// Layout changes in old builds, each with the last build seen without it and the first
+/// with it. All of them add bytes at the end of a payload.
+const MOVE_24_TO_32: (u32, u32) = (174943, 178653);
+const TRAIN_14_TO_15: (u32, u32) = (152776, 154583);
+const TRAIN_15_TO_16: (u32, u32) = (201696, 205665);
+const ABILITY_36_TO_37: (u32, u32) = (136097, 149565);
+const GATE_5_TO_6: (u32, u32) = (151394, 161253);
+const SHIPMENT_POINT_4_TO_8: (u32, u32) = (161253, 169326);
+const SPAWN_12_TO_16: (u32, u32) = (151394, 154583);
+
+/// Whether a payload has the bytes that a change added. The build decides; for one in the
+/// gap, the place where the command ends does. `at` is where the short payload ends.
+fn has_added(r: &Reader, build_number: u32, (last_without, first_with): (u32, u32), at: usize, added: usize) -> bool {
+    if build_number <= last_without {
+        return false;
+    }
+    build_number >= first_with || ends_at(r.data(), at + added) || !ends_at(r.data(), at)
+}
+
+/// True if a command can end at `pos`: another one starts there, or the frame ends after
+/// an optional selection.
+fn ends_at(data: &[u8], pos: usize) -> bool {
+    let frame_ends = |at: usize| data.get(at) == Some(&0) && data.get(at + 1..).is_some_and(|d| d.starts_with(FRAME_MARKER));
+    looks_like_subcommand(data, pos)
+        || frame_ends(pos)
+        || data.get(pos).is_some_and(|&n| frame_ends(pos + 1 + 4 * n as usize))
+}
+
 /// The flag bytes in the common prefix (one u16 or two, low bits first).
 struct OrderFlags(u32);
 
@@ -368,12 +396,9 @@ fn parse_subcommand(
             if flags.patrol() {
                 details.insert("patrol".into(), Value::Bool(true));
             }
-            // Advance to 24 bytes from payload start, then consume the trailing
-            // 8 bytes (two i32 -1) if present. Kept conditional so an unseen
-            // short form cannot desync the stream any worse than before.
+            // Two i32, always -1, that old builds do not have.
             r.set_pos(payload_start + 24);
-            let next = r.peek_byte().unwrap_or(0);
-            if next == 0xFF {
+            if has_added(r, build_number, MOVE_24_TO_32, payload_start + 24, 8) {
                 r.skip(8)?;
             }
         }
@@ -384,8 +409,15 @@ fn parse_subcommand(
             details.insert("tech_name".into(), Value::from(tech_name(tech_id)));
         }
         2 => {
-            // train - total payload: 14 bytes (or 16 if unknown1 in {0,2})
+            // train - total payload: 14 bytes, and if unknown1 in {0,2} one or two
+            // more, which came with builds 154583 and 205665
             let payload_start = r.pos();
+            let mut size = 14;
+            if unknown1 == 0 || unknown1 == 2 {
+                for change in [TRAIN_14_TO_15, TRAIN_15_TO_16] {
+                    size += has_added(r, build_number, change, payload_start + size, 1) as usize;
+                }
+            }
             let proto_id = r.read_u32()?;
             if proto_id == 0xFFFFFFFF {
                 // Shipment: the next u32 is the card's position in the player's
@@ -394,7 +426,7 @@ fn parse_subcommand(
                 details.insert("card_index".into(), Value::from(card_index));
                 // 1 = the extra cards the United States and Mexico get from
                 // federal states; card_index then counts within those.
-                if unknown1 == 0 || unknown1 == 2 {
+                if size > 14 {
                     r.set_pos(payload_start + 14);
                     if r.read_byte()? == 1 {
                         details.insert("federal_card".into(), Value::Bool(true));
@@ -412,10 +444,7 @@ fn parse_subcommand(
             }
             // Reset to start and skip the correct total
             r.set_pos(payload_start);
-            if unknown1 == 0 || unknown1 == 2 {
-                r.skip(2)?;
-            }
-            r.skip(14)?;
+            r.skip(size)?;
             // Newer builds append a trailing u32 0xFFFFFFFF to the train
             // payload (334/334 trains in build 608482; 0 of ~7300 sampled in
             // builds <= 386756). The first build that has it is unknown, so
@@ -513,7 +542,7 @@ fn parse_subcommand(
             details.insert("interact_mode".into(), Value::from(interact_mode));
         }
         12 => {
-            // ability: 36 bytes + conditional 1
+            // ability: 36 bytes + conditional 1, which came with build 149565 at the latest
             // u32(command_index) + f32(x) + f32(y) + f32(z) + f32(x_dup) + f32(y_dup) + f32(z_dup) + u32(target_entity_id) + u32(power_id)
             // power_id: powers.xml 0-based index, set only by AI players (else 0xFFFFFFFF)
             let command_index = r.read_u32()?;
@@ -523,7 +552,7 @@ fn parse_subcommand(
             r.skip(12)?; // skip duplicate xyz
             let target_entity_id = r.read_u32()?;
             let power_id = r.read_u32()?;
-            if unknown1 == 0 {
+            if unknown1 == 0 && has_added(r, build_number, ABILITY_36_TO_37, r.pos(), 1) {
                 r.skip(1)?;
             }
             details.insert("command_index".into(), Value::from(command_index));
@@ -736,11 +765,13 @@ fn parse_subcommand(
             let proto_id = r.read_u32()?;
             let entity_id = r.read_u32()?;
             let civ_group = r.read_u32()?;
-            let modifier_id = r.read_u32()?;
             details.insert("proto_id".into(), Value::from(proto_id));
             details.insert("entity_id".into(), Value::from(entity_id));
             details.insert("civ_group".into(), Value::from(civ_group));
-            details.insert("modifier_id".into(), Value::from(modifier_id));
+            // Missing in old builds.
+            if has_added(r, build_number, SPAWN_12_TO_16, r.pos(), 4) {
+                details.insert("modifier_id".into(), Value::from(r.read_u32()?));
+            }
             details.insert("proto_name".into(), Value::from(proto_name(proto_id)));
         }
         62 => {
@@ -750,17 +781,19 @@ fn parse_subcommand(
         }
         61 => {
             // set_shipment_point: target building + shipment type
-            let entity_id = r.read_u32()?;
-            let shipment_type = r.read_u32()?;
-            details.insert("entity_id".into(), Value::from(entity_id));
-            let type_name = match shipment_type {
-                0 => "economic",
-                1 => "military",
-                2 => "both",
-                _ => "unknown",
-            };
-            details.insert("shipment_type".into(), Value::from(shipment_type));
-            details.insert("shipment_type_name".into(), Value::from(type_name));
+            details.insert("entity_id".into(), Value::from(r.read_u32()?));
+            // Old builds have one point for all shipments and no type.
+            if has_added(r, build_number, SHIPMENT_POINT_4_TO_8, r.pos(), 4) {
+                let shipment_type = r.read_u32()?;
+                let type_name = match shipment_type {
+                    0 => "economic",
+                    1 => "military",
+                    2 => "both",
+                    _ => "unknown",
+                };
+                details.insert("shipment_type".into(), Value::from(shipment_type));
+                details.insert("shipment_type_name".into(), Value::from(type_name));
+            }
         }
         66 => {
             // deck_select
@@ -794,12 +827,14 @@ fn parse_subcommand(
         }
         23 => {
             // wall_to_gate_transform - 6 bytes: u32 target proto (always
-            // CWallGate) + u8 (1) + u8 (1)
+            // CWallGate) + u8 (1) + u8 (1). Old builds have only one u8.
             let proto_id = r.read_u32()?;
             details.insert("target_proto_id".into(), Value::from(proto_id));
             details.insert("target_proto_name".into(), Value::from(proto_name(proto_id)));
             details.insert("transform_flag".into(), Value::from(r.read_byte()?));
-            details.insert("extra_flag".into(), Value::from(r.read_byte()?));
+            if has_added(r, build_number, GATE_5_TO_6, r.pos(), 1) {
+                details.insert("extra_flag".into(), Value::from(r.read_byte()?));
+            }
         }
         57 => {
             // set_trade_route_resource - 12 bytes: u16 trading post entity,
@@ -920,6 +955,12 @@ pub fn find_stream_start(data: &[u8]) -> Option<usize> {
     search(data, INITIAL_MARKER, 0)
 }
 
+/// Whether chat messages end with a u8 of unknown meaning: only from
+/// rec_format_version 5 on, which came with a build after 207050, 208935 at the latest.
+pub fn has_message_end(data: &[u8]) -> bool {
+    data.first().map_or(true, |&version| version >= 5)
+}
+
 const ALL_CAMERA: u8 = CAMERA_X | CAMERA_Y | CAMERA_Z | CAMERA_DIRECTION;
 /// Flags of the first frame, counted from the initial marker.
 const FIRST_FRAME_FLAGS: usize = 93;
@@ -936,6 +977,8 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
     let mut view = RecorderView::default();
     let mut eye: [Option<f32>; 3] = [None; 3];
     let mut forward = [0.0f32; 3];
+
+    let message_end = has_message_end(data);
 
     // 1. Find initial marker
     let start = match find_stream_start(data) {
@@ -1022,7 +1065,9 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
             let msg_bytes = &data[r.pos()..r.pos() + byte_len];
             let message = decode_utf16le(msg_bytes);
             r.skip(byte_len).ok();
-            r.skip(1).ok(); // trailing byte
+            if message_end {
+                r.skip(1).ok(); // unknown
+            }
 
             chat.push(ChatMessage {
                 from_id,

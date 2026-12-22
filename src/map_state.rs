@@ -75,11 +75,13 @@ fn parse_players(data: &[u8]) -> Result<Vec<StartingPlayer>> {
                 player.population_cap = p.read_u32()?;
                 found += 1;
             } else if tag == b"P6" {
-                p.skip(108)?;
-                if p.read_u32()? != 9 {
-                    return Err(ParseError::Parse(format!("player {slot_id} has no resource list")));
-                }
-                player.resources = read_stockpile(&mut p)?;
+                // A counted list of other u32 comes first: 5 values up to build 136097,
+                // 6 in 149565 to 187932, 7 from 192285 on.
+                p.skip(76)?;
+                let others = p.read_u32()? as usize;
+                p.skip(others.saturating_mul(4))?;
+                player.resources = read_stockpile(&mut p)?
+                    .ok_or_else(|| ParseError::Parse(format!("player {slot_id} has no resource list")))?;
                 found += 1;
             } else if tag == b"P4" {
                 player.card_lists = card_lists(&data[p.pos()..part_end]);
@@ -142,13 +144,19 @@ pub fn find_decks_in_play(starting: &mut [StartingPlayer], players: &[Player]) {
     }
 }
 
-/// Nine f32 in the game's resource order; the fourth and fifth are not used here.
-fn read_stockpile(r: &mut Reader) -> Result<Stockpile> {
+/// u32 count, then that many f32 in the game's resource order; the fourth and fifth are
+/// not used here. The ninth, influence, is missing up to build 161253 and there from
+/// 169326 on. None if the count is another one.
+fn read_stockpile(r: &mut Reader) -> Result<Option<Stockpile>> {
+    let count = r.read_u32()? as usize;
+    if count != 8 && count != 9 {
+        return Ok(None);
+    }
     let mut v = [0.0; 9];
-    for amount in v.iter_mut() {
+    for amount in v[..count].iter_mut() {
         *amount = round(r.read_f32()?);
     }
-    Ok(Stockpile { coin: v[0], wood: v[1], food: v[2], xp: v[5], shipments: v[6], export: v[7], influence: v[8] })
+    Ok(Some(Stockpile { coin: v[0], wood: v[1], food: v[2], xp: v[5], shipments: v[6], export: v[7], influence: v[8] }))
 }
 
 const TECH_AVAILABLE: u32 = 0x01;
@@ -169,6 +177,18 @@ fn parse_techs(data: &[u8], names: &HashMap<u32, String>, players: &mut [Startin
         }
     };
     r.skip(17)?;
+    // An entry ends with 34 bytes, 33 up to build 152776. Nothing in it says which, but
+    // with the wrong size the next entry does not start where it should.
+    let start = r.pos();
+    read_techs(&mut r, end, 34, count, names, players).or_else(|e| {
+        r.set_pos(start);
+        read_techs(&mut r, end, 33, count, names, players).map_err(|_| e)
+    })
+}
+
+fn read_techs(
+    r: &mut Reader, end: usize, tail: usize, count: u32, names: &HashMap<u32, String>, players: &mut [StartingPlayer],
+) -> Result<()> {
     let last_slot = players.iter().map(|p| p.slot_id).max().unwrap_or(0);
     for slot in 0..=last_slot {
         if r.read_u32()? != count {
@@ -184,22 +204,21 @@ fn parse_techs(data: &[u8], names: &HashMap<u32, String>, players: &mut [Startin
             }
             let version = r.read_u32()?;
             if version >= 9 {
-                open_chunk(&mut r, b"TN")?;
+                open_chunk(r, b"TN")?;
             }
             if version >= 8 {
                 r.skip(1)?;
-                let effects_end = open_chunk(&mut r, b"EM")?;
+                let effects_end = open_chunk(r, b"EM")?;
                 r.set_pos(effects_end);
             }
-            let next = r.pos() + 94;
-            r.skip(4)?;
+            // u32 size of what comes before the costs: the flags and one to three more u32.
+            let costs = r.read_u32()? as usize;
+            let costs = r.pos().saturating_add(costs);
             let flags = r.read_u32()?;
-            r.skip(12)?;
-            if r.read_u32()? != 9 {
-                return Err(ParseError::Parse(format!("tech {id} of player {slot} has no cost list")));
-            }
-            let cost = read_stockpile(&mut r)?;
-            r.set_pos(next);
+            r.set_pos(costs);
+            let cost = read_stockpile(r)?
+                .ok_or_else(|| ParseError::Parse(format!("tech {id} of player {slot} has no cost list")))?;
+            r.skip(tail)?;
             if flags & (TECH_AVAILABLE | TECH_RESEARCHED) != 0 {
                 techs.push(StartingTech {
                     id, cost,

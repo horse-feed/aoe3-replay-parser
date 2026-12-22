@@ -13,6 +13,7 @@ pub fn parse_initial_chat(data: &[u8]) -> (usize, Vec<ChatMessage>) {
         return (idx, messages);
     }
 
+    let message_end = crate::command::has_message_end(data);
     let mut r = Reader::from_offset(data, position);
     let count = match r.read_u32() {
         Ok(c) if c <= 500 => c,
@@ -37,7 +38,9 @@ pub fn parse_initial_chat(data: &[u8]) -> (usize, Vec<ChatMessage>) {
                 .collect();
             let msg = String::from_utf16(&chars).unwrap_or_default();
             r.skip(buf_len * 2).map_err(|_| ())?;
-            r.skip(1).map_err(|_| ())?;
+            if message_end {
+                r.skip(1).map_err(|_| ())?;
+            }
             messages.push(ChatMessage {
                 from_id,
                 to_id,

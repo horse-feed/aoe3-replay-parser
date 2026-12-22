@@ -37,14 +37,17 @@ pub fn ai_prompt_name(id: u32) -> String {
         .unwrap_or_else(|| format!("prompt_{}", id))
 }
 
-/// Up to here the ability list is the same in every build seen (234693 to 386756).
+/// Up to here the ability list is the same in every build seen from 178653 to 386756. In
+/// older ones the numbers belong to other units: 91 is an ability of the Explorer up to
+/// 158884, and 108 is the one he uses most in 160787 to 170418.
 const LAST_STABLE_ABILITY: u32 = 133;
+const FIRST_STABLE_ABILITY_BUILD: u32 = 178653;
 
 /// (ability, unit it belongs to) for a cmd 12 command_index: its position in
 /// abilities.xml. None for later entries of builds whose list is not known.
 pub fn ability(build_number: u32, index: u32) -> Option<(&'static str, &'static str)> {
     let tables = builds::exact(build_number)
-        .or((build_number < 386756 && index <= LAST_STABLE_ABILITY).then(|| builds::nearest(build_number)))?;
+        .or(((FIRST_STABLE_ABILITY_BUILD..386756).contains(&build_number) && index <= LAST_STABLE_ABILITY).then(|| builds::nearest(build_number)))?;
     tables.abilities.get(index as usize).copied()
 }
 
@@ -53,10 +56,13 @@ pub fn power_name(build_number: u32, id: u32) -> Option<&'static str> {
     builds::exact(build_number)?.powers.get(id as usize).copied()
 }
 
+const FIRST_KNOWN_CIV_LIST: u32 = 208935;
+
 /// Internal civ name, natives included (civs.xml, counted from 1). Ids up to 45
-/// are the same in all known builds; build 608630 inserts civs after that.
+/// are the same from 208935 on; build 608630 inserts civs after that. Older builds have
+/// fewer civs and natives with lower ids: a native Trading Post is for 42 in 161253.
 pub fn civ_internal_name(build_number: u32, id: u32) -> Option<&'static str> {
-    let tables = builds::exact(build_number).or((id <= 45).then(|| builds::nearest(build_number)))?;
+    let tables = builds::exact(build_number).or((build_number >= FIRST_KNOWN_CIV_LIST && id <= 45).then(|| builds::nearest(build_number)))?;
     tables.civs.get((id as usize).checked_sub(1)?).copied()
 }
 

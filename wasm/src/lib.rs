@@ -73,6 +73,9 @@ pub extern "C" fn summary() {
             json!({
                 "slot_id": p.slot_id, "name": p.name, "clan": p.clan, "civ": p.civ_name, "team_id": p.team_id,
                 "color": p.color, "rating": p.rating, "home_city_level": p.homecity_level, "ai": p.is_ai,
+                // No extra resources or units and no handicap, as in most games.
+                "usual_start": r.starting_state.players.iter().any(|s| s.slot_id == p.slot_id && s.handicap == 1.0
+                    && s.resources.food + s.resources.wood + s.resources.coin + s.resources.xp == 0.0 && (1..=7).contains(&s.population)),
                 "starting_age": r.starting_state.players.iter().find(|s| s.slot_id == p.slot_id).map(|s| s.age),
                 "resigned": p.resigned, "resign_time": p.resign_time,
                 "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),

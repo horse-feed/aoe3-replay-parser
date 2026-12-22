@@ -28,8 +28,8 @@ const wasm = WebAssembly.compileStreaming(load('aoe3_parser.wasm'))
   .catch(async () => WebAssembly.compile(await (await load('aoe3_parser.wasm')).arrayBuffer()));
 wasm.catch(() => {}); // reported when a file is opened
 const json = (file, empty) => load(file).then((r) => r.json()).catch(() => empty);
-const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {}), json('map.json', {}), json('messages.json', {})])
-  .then(([texts, cards, icons, map, frames]) => ({ ...texts, cards, icons, frames, map: { ground: {}, water: {}, objects: {}, ...map } }));
+const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {}), json('map.json', {}), json('messages.json', {}), json('timings.json', { games: 0, civs: {} })])
+  .then(([texts, cards, icons, map, frames, timings]) => ({ ...texts, cards, icons, frames, timings, map: { ground: {}, water: {}, objects: {}, ...map } }));
 
 /** A new instance per file, so that a crash or a large replay leaves nothing behind. */
 async function open(bytes) {
@@ -373,6 +373,38 @@ function players(r) {
     el('tbody', {}, ...rows))));
 }
 
+const MILITARY = new Set('Barracks Stable ArtilleryDepot Blockhouse FortFrontier WarHut Corral NoblesHut ypCaravanserai ypStableJapanese ypWarAcademy ypBarracksJapanese YPBarracksIndian ypCastle deKallanka deIncaStronghold deWarCamp deCommandery dePalace deHospital'.split(' '));
+
+/** Whether the game can be compared with others: 1v1 under the usual rules. */
+function comparable(r) {
+  const s = r.settings, [a, b] = r.players;
+  return r.players.length === 2 && a.team_id !== b.team_id && !r.resumed_at_ms && !s.treaty_minutes && s.ending_age_id === 4 && s.game_speed_id === 1 && !s.game_type
+    && s.map_resources === 1 && !s.koth && !s.allow_cheats && +r.build >= 208935 && r.players.every((p) => !p.ai && p.firstAge === 0 && p.usual_start);
+}
+
+/** Each player's times next to the middle half of other games with that civilization (timings.json, in seconds). */
+function timings(r) {
+  const { games, civs } = lookup.timings;
+  if (!comparable(r) || !r.players.some((p) => civs[p.civ])) return null;
+  const reached = (p, age) => p.ages.find((a) => a.age === age)?.time, first = (p) => p.buildings.find((o) => MILITARY.has(o.name) && !o.cancelled);
+  const pair = (time, usual) => {
+    const [from, , to] = usual ?? [], ms = time && Math.floor(time / 1000);
+    const range = !from ? '–' : to ? `${clock(from * 1000)} – ${clock(to * 1000)}` : `after ${clock(from * 1000)}`;
+    return [[time ? el('span', {}, clock(time), from && ms < from ? el('span', { className: 'muted' }, ' early') : to && ms > to ? el('span', { className: 'muted' }, ' late') : null) : '–', 'n edge'], [el('span', { className: 'muted' }, range), 'n']];
+  };
+  const rows = r.players.map((p) => {
+    const b = first(p), usual = civs[p.civ];
+    return row([label(p), p.civ, ...pair(reached(p, 1), usual?.II), ...pair(reached(p, 2), usual?.III), ...pair(b?.placed ? b.time : null, usual?.military)]);
+  });
+  const group = (text) => el('th', { colSpan: 2, className: 'edge' }, text);
+  return panel('Timings', '', el('div', { className: 'scroll wide' }, el('table', {},
+    el('thead', {}, el('tr', { className: 'group' }, el('th', { colSpan: 2 }), group('Age II'), group('Age III'), group('First military building')),
+      row(['Player', 'Civilization', ...[0, 1, 2].flatMap(() => [['Time', 'n edge'], ['Usual', 'n']])], 'th')), el('tbody', {}, ...rows))),
+  info('Comparison', `The usual times are those of the middle half of players with the same civilization, in ${games} standard 1v1 games shared on ESO Community.`,
+    'Those games were played between November 2023 and April 2026, so later patches may differ.', 'Players who never reached an age count as later than everyone who did.', 'In these games, being early did not clearly go together with winning.',
+    'A military building counts from when it was placed.'));
+}
+
 function timeline(r) {
   const at = (ms) => `${(ms / r.end) * 100}%`;
   const lanes = r.players.map((p) => {
@@ -476,7 +508,7 @@ function commandTable(r) {
     [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')])));
 }
 
-const overview = (r) => [facts(r), players(r), timeline(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
+const overview = (r) => [facts(r), players(r), timings(r), timeline(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
 
 // ---- build orders -----------------------------------------------------------
 

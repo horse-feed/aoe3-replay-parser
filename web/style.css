@@ -73,15 +73,14 @@ tbody tr:hover > td { background: #f8fafc; }
 .who { white-space: nowrap; }
 .feed .who { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .tag { padding: 1px 7px; border: 1px solid; border-radius: 4px; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: help; }
-.tag.confirmed { color: var(--ok); }
-.tag.exact { color: var(--muted); }
 .tag.unverified { color: var(--unsure); background: #fff7e3; }
 .unsure { color: var(--unsure); }
 .muted { color: var(--muted); }
 .ok { color: var(--ok); white-space: nowrap; }
 .off { text-decoration: line-through; color: var(--muted); }
 .agerow { font-weight: 600; }
-.several { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
+.info { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 0; border-radius: 12px; background: #eaf0f8; color: var(--accent); font: 500 13px/18px system-ui, "Segoe UI", sans-serif; cursor: help; }
+.info i { width: 18px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 12px/18px Georgia, serif; text-align: center; }
 .warn { padding: 10px var(--side); background: #fff4d1; border-bottom: 1px solid #e3cf8a; }
 
 .lane { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: end; margin-bottom: 20px; }
@@ -144,6 +143,9 @@ canvas { display: block; width: min(100%, max(340px, 100vh - 400px)); margin: 16
 .play output { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 #tip { position: fixed; pointer-events: none; z-index: 9; max-width: 320px; padding: 8px 12px; background: #fff; border: 1px solid #aeb7c3; border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / .12); font-size: 13px; font-variant-numeric: tabular-nums; }
+#tip > div + div { margin-top: 4px; }
+#tip:has(> div:nth-child(4)) { max-width: min(400px, calc(100vw - 16px)); }
+#tip:has(> div:nth-child(4)) > div + div { margin-top: 8px; }
 
 @media (max-width: 1000px) { .two, .stage { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {

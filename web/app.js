@@ -64,13 +64,13 @@ function english(kind, name) {
     .replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/_/g, ' ');
 }
 
-/** How far the data can be trusted; panels with data carry one of these. */
-const TRUST = {
-  Confirmed: 'The game itself announced it.',
-  Exact: 'Counted from the commands in the file.',
-  Unverified: 'Orders as clicked. The replay does not record whether they succeeded.',
-};
-const tag = (name) => withTip(el('span', { className: `tag ${name.toLowerCase()}`, tabIndex: 0 }, name), name, TRUST[name]);
+/** Only doubtful data is marked. */
+const tag = () => withTip(el('span', { className: 'tag unverified', tabIndex: 0 }, 'Orders only'), 'Orders only', 'What the players told their units to do. The replay does not record whether it worked.');
+/** A button that explains something when it is pointed at, focused or tapped. */
+const info = (text, ...lines) => withTip(el('button', { className: 'info', type: 'button', onclick: (e) => e.currentTarget.onfocus() }, el('i', {}, 'i'), text), ...lines);
+
+/** What the game calls villagers, as far as they can be trained. */
+const VILLAGER = /^(Settler(Wagon|Native)?|Coureur(Cree)?|ypSettler(Asian|Indian|Japanese)|deSettlerAfrican)$/;
 
 const panel = (heading, note, body, ...extra) => el('section', { className: 'panel' },
   el('header', {}, el('h2', {}, heading), note && el('p', {}, note), ...extra), ...[body].flat());
@@ -186,21 +186,21 @@ function events(r) {
       const last = merged.at(-1);
       if (o.count && last?.kind === o.kind && last.text === o.text && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
-    for (const o of merged) list.push({ time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Unverified' });
-    if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: 'Exact' });
+    for (const o of merged) list.push({ time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Order only' });
+    if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
   for (const m of r.said) {
     const personal = /^Your? |( improvement complete| Shipment has arrived)\.$/.test(m.text), id = `${m.time}|${m.text}|${personal ? m.to_id : ''}`;
     if (seen.has(id)) continue; // stored once per player who sees it
     seen.add(id);
-    list.push({ time: m.time, player: personal ? by.get(m.to_id) : null, kind: 'Game message', text: m.text, basis: 'Confirmed' });
+    list.push({ time: m.time, player: personal ? by.get(m.to_id) : null, kind: 'Game message', text: m.text, basis: '' });
   }
   for (const m of r.chat) {
     const id = `${m.time}|${m.from_id}|${m.message}`;
     if (!m.from_id || !m.time || !m.message || seen.has(id)) continue;
     seen.add(id);
     const flare = FLARE.test(m.message);
-    list.push({ time: m.time, player: by.get(m.from_id), kind: flare ? 'Map flare' : 'Chat', text: flare ? 'Flared the map' : plain(m.message), basis: 'Exact' });
+    list.push({ time: m.time, player: by.get(m.from_id), kind: flare ? 'Map flare' : 'Chat', text: flare ? 'Flared the map' : plain(m.message), basis: '' });
   }
   return list.sort((a, b) => a.time - b.time);
 }
@@ -234,16 +234,16 @@ function result(r, p) {
 function players(r) {
   const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : '');
   const group = (text, span, css = 'edge') => el('th', { colSpan: span, className: css }, text);
-  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['Age II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.english ? [['Research done', 'n']] : []),
-    ['Commands/min', 'n edge'], ['Without control groups', 'n']];
+  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.english ? [['Research done', 'n edge']] : []),
+    ['Commands/min', r.english ? 'n' : 'n edge'], ['Without control groups', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
     p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
-    ...(r.english ? [[String(p.techs.filter((t) => t.done).length), 'n']] : []), [rate(p.commandCount), 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
+    ...(r.english ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.english ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
   ]));
   return panel('Players', 'Results come from resignations.', el('div', { className: 'scroll wide' }, el('table', {},
-    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group(el('span', {}, 'Announced by the game ', tag('Confirmed')), r.english ? 5 : 4), group(el('span', {}, 'Activity ', tag('Exact')), 2)), row(heads, 'th')),
+    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.english ? 3 : 2)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
 
@@ -255,23 +255,23 @@ function timeline(r) {
       ...starts.map((s, i) => {
         const age = s.age == null ? 'Age not known' : AGES[s.age], next = starts[i + 1]?.time ?? r.end;
         const seg = el('div', { className: 'seg', style: `left:${at(s.time)};width:${at(next - s.time)};background:color-mix(in srgb,var(--bright) ${10 + 9 * i}%,#fff)` }, age, i ? el('span', {}, ` ${clock(s.time)}`) : null);
-        return withTip(seg, s.age == null ? age : `Age ${age}`, i ? `Reached ${clock(s.time)} (confirmed)` : 'From the start', ...(s.order ? [`${english('techs', s.order.tech_name)}, ordered ${clock(s.order.time)}`] : []));
+        return withTip(seg, s.age == null ? age : `Age ${age}`, i ? `Reached ${clock(s.time)}` : 'From the start', ...(s.order ? [`${english('techs', s.order.tech_name)}, ordered ${clock(s.order.time)}`] : []));
       }),
       ...p.ages.filter((a) => a.order).map((a) => withTip(el('div', { className: 'wait', style: `left:${at(a.order.time)};width:${at(a.time - a.order.time)}` }),
         `Advancing to ${AGES[a.age]}`, `${english('techs', a.order.tech_name)}`, `Ordered ${clock(a.order.time)}, reached ${clock(a.time)}`)),
       ...p.cards.map((c) => withTip(el('button', { className: `card ${c.cancelled ? 'gone' : c.done ? 'done' : ''}`, style: `left:${at(c.time)}`, ariaLabel: `${c.text}, ${clock(c.time)}` }),
-        c.text, `Ordered ${clock(c.time)}`, c.cancelled ? 'Cancelled' : c.done ? `Arrived ${clock(c.done)} (confirmed)` : 'Arrival not announced'))));
+        c.text, `Ordered ${clock(c.time)}`, c.cancelled ? 'Cancelled' : c.done ? `Arrived ${clock(c.done)}` : 'The game did not announce its arrival'))));
   });
   const minutes = r.end / 60000, step = [1, 2, 5, 10, 20, 30, 60].find((n) => minutes / n <= (innerWidth < 700 ? 6 : 16)) ?? 120;
   const axis = el('div', { className: 'axis' });
   for (let m = 0; m < minutes; m += step) axis.append(el('span', { style: `left:${at(m * 60000)}` }, `${m}:00`));
   const mark = (css, text) => el('span', {}, el('i', { className: css }), text);
   return panel('Ages and shipments', '', body(...lanes, el('div', { className: 'lane', style: 'margin:0' }, el('span', {}), axis)),
-    el('div', { className: 'legend' }, mark('done', 'Shipment, arrival confirmed'), mark('', 'Shipment, ordered'), mark('gone', 'Shipment, cancelled'), mark('hatch', 'Advancing to the next age')));
+    el('div', { className: 'legend' }, mark('done', 'Shipment arrived'), mark('', 'Shipment ordered'), mark('gone', 'Shipment cancelled'), mark('hatch', 'Advancing to the next age')));
 }
 
 /** series: [{ player, values }], one value per minute mark. */
-function chart(heading, trust, note, series, when, W = 580) {
+function chart(heading, note, series, when, W = 580) {
   const count = Math.max(...series.map((s) => s.values.length)), H = 210, left = 36, right = 10, top = 10, bottom = 24;
   const max = Math.max(5, ...series.flatMap((s) => s.values));
   const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((s) => max / s <= 5) ?? 2000, high = Math.ceil(max / step) * step;
@@ -301,7 +301,7 @@ function chart(heading, trust, note, series, when, W = 580) {
     const box = plot.getBoundingClientRect(), next = Math.min(count - 1, Math.max(0, $('tip').hidden ? 0 : at + move));
     show(next, box.left + (x(next) / W) * box.width, box.top + 10);
   };
-  return panel(heading, note, body(plot), tag(trust));
+  return panel(heading, note, body(plot));
 }
 
 function charts(r) {
@@ -313,8 +313,8 @@ function charts(r) {
   const cells = (series, i) => series.map((s, n) => [i < s.values.length ? String(s.values[i]) : '', n ? 'n' : 'n edge']);
   return [
     el('div', { className: r.english ? 'two' : '' },
-      chart('Commands per minute', 'Exact', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`, innerWidth < 700 ? 360 : r.english ? 580 : 1190),
-      r.english ? chart('Research completed', 'Confirmed', 'Running total, without age-ups', research, (i) => `By ${i}:00`, innerWidth < 700 ? 360 : 580) : null),
+      chart('Commands per minute', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`, innerWidth < 700 ? 360 : r.english ? 580 : 1190),
+      r.english ? chart('Research completed', 'Running total, without age-ups', research, (i) => `By ${i}:00`, innerWidth < 700 ? 360 : 580) : null),
     el('section', { className: 'panel' }, el('details', {}, el('summary', {}, 'Chart values by minute'), el('div', { className: 'scroll tall' }, el('table', {},
       el('thead', {}, el('tr', { className: 'group' }, el('th', {}), group('Commands'), r.english ? group('Research completed') : null),
         row(['Minute', ...(r.english ? [0, 1] : [0]).flatMap(() => r.players.map((p, n) => [label(p), n ? 'n' : 'n edge']))], 'th')),
@@ -352,7 +352,7 @@ function decks(p) {
       el('div', { className: 'art' }, image ? el('img', { src: `cards/${image}.webp`, alt: '', loading: 'lazy', width: 56, height: 56 }) : el('span', {}, text), amount ? el('b', {}, String(amount)) : null, limit === -1 ? el('i', {}, '∞') : limit > 1 ? el('i', {}, `${limit}×`) : null,
         orders.length ? el('em', {}, String(place)) : null),
       orders.length ? el('span', {}, clock(orders[0].time) + (orders.length > 1 ? ` +${orders.length - 1}` : '')) : null);
-    return { age, node: withTip(node, text, limit === -1 ? 'Can be sent without limit' : limit > 1 ? `Can be sent ${limit} times` : null, used ? (times ? `Card ${place}, ordered ${times}` : 'Not ordered') : null, ...orders.filter((c) => c.done).map((c) => `Arrived ${clock(c.done)} (confirmed)`)) };
+    return { age, node: withTip(node, text, limit === -1 ? 'Can be sent without limit' : limit > 1 ? `Can be sent ${limit} times` : null, used ? (times ? `Card ${place}, ordered ${times}` : 'Not ordered') : null, ...orders.filter((c) => c.done).map((c) => `Arrived ${clock(c.done)}`)) };
   };
   const line = (name, list) => (list.length ? el('div', { className: 'deckrow' }, el('span', { className: 'muted' }, name), el('div', {}, ...list.map((c) => c.node))) : null);
   const list = p.decks.filter((d) => d.cards.length).sort((a, b) => b.used - a.used), used = list[0]?.used ? list[0] : null;
@@ -378,11 +378,12 @@ function icon(p, o) {
 }
 
 function buildOrders(r) {
-  const kinds = ['Unit', 'Building', 'Research', 'Shipment', 'Age-up', 'Market'], on = new Set(kinds), holder = el('div', {});
+  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
   let limit = 10;
+  const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `✓ ${o.text} reached`)) : order(p, o));
   const order = (p, o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
-    el('span', {}, o.count > 1 ? withTip(el('span', { className: 'several', tabIndex: 0 }, o.text), o.text, `Ordered ${o.count} times in this minute, failed clicks included`) : el('span', { className: o.cancelled ? 'off' : '' }, o.text),
+    el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.text), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
       o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null,
       o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
   const draw = () => {
@@ -392,7 +393,7 @@ function buildOrders(r) {
       const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
       for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
         const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.at(-1);
-        if (!slot || !on.has(o.kind)) continue;
+        if (!slot || !on.has(group(o))) continue;
         if (last && last.kind === o.kind && last.text === o.text && o.count) last.count += o.count; else slot.push({ ...o });
       }
       return byMinute;
@@ -403,11 +404,15 @@ function buildOrders(r) {
   };
   const range = el('select', { ariaLabel: 'Part of the game', onchange: (e) => { limit = Number(e.target.value); draw(); } },
     ...[[5, 'First 5 minutes'], [10, 'First 10 minutes'], [15, 'First 15 minutes'], [1e9, 'Whole game']].map(([v, text]) => el('option', { value: v, selected: v === limit }, text)));
-  const boxes = kinds.map((k) => el('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }));
-  const all = (checked) => el('button', { className: 'button', onclick: () => { boxes.forEach((b, i) => { b.checked = checked; if (checked) on.add(kinds[i]); else on.delete(kinds[i]); }); draw(); } }, checked ? 'All' : 'None');
+  const boxes = names.map((k) => el('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }));
+  const all = (checked) => el('button', { className: 'button', onclick: () => { boxes.forEach((b, i) => { b.checked = checked; if (checked) on.add(names[i]); else on.delete(names[i]); }); draw(); } }, checked ? 'All' : 'None');
   draw();
-  return [panel('Build orders', 'Times are when the order was given; it may have failed. ✓ means the game confirmed it, with the time it finished. Dotted names were ordered more than once in that minute; point at one for the number.', holder,
-    tag('Unverified'), el('div', { className: 'controls full' }, range, ...kinds.map((k, i) => el('label', {}, boxes[i], k)), all(true), all(false))),
+  return [panel('Build orders', '', holder,
+    info('How sure is this?', 'A replay records what players tried, not what worked.',
+      'If someone clicks Settler without enough food, it looks the same in the file as a click that worked. So for most lines we know when it was ordered, but not whether it happened.',
+      '“5x” counts all the tries in that minute. People often click again when nothing happens, so the real number can be lower.',
+      '✓ 4:28 means the game itself announced that it was finished at 4:28. Those lines are certain.'),
+    el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
   el('div', { className: 'cols' }, ...r.players.map(decks))];
 }
@@ -518,7 +523,7 @@ function mapView(r) {
   return [el('div', { className: 'stage' },
     panel('Map', 'Orders only: squares are buildings as placed, circles are moves, crosses are attack-moves. Unit positions, battles and losses are not recorded.', body(el('div', { className: 'play' }, button, pace, slider, out),
       el('div', { className: 'controls', style: 'margin-top:8px' }, ...Object.keys(layers).map((name) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => { layers[name] = e.target.checked; draw(); } }), name))), canvas,
-      el('div', { className: 'legend', style: 'margin-top:8px' }, ...r.players.map(label), swatch('treasure', 'Treasure'), swatch('mine', 'Mine'), swatch('site', 'Trading post site'))), tag('Unverified')),
+      el('div', { className: 'legend', style: 'margin-top:8px' }, ...r.players.map(label), swatch('treasure', 'Treasure'), swatch('mine', 'Mine'), swatch('site', 'Trading post site'))), tag()),
     panel('Events up to this time', 'Newest first', el('div', { className: 'scroll feed', style: 'max-height:720px', tabIndex: 0 }, el('table', {}, el('thead', {}, row([['Time', 'n'], 'Player', 'Event'], 'th')), feed))))];
 }
 
@@ -536,13 +541,13 @@ function eventLog(r, file) {
   const draw = () => {
     found = r.events.filter((e) => (!who || String(e.player?.slot_id) === who) && (!kind || e.kind === kind) && (!text || e.text.toLowerCase().includes(text)));
     count.textContent = found.length > LIMIT ? `First ${LIMIT} of ${found.length} events` : `${found.length} events`;
-    holder.replaceChildren(table([['Time', 'n'], 'Player', 'Type', 'Event', 'Basis'], found.slice(0, LIMIT).map((e) => row([[clock(e.time), 'n t'], e.player ? label(e.player) : '', [e.kind, 'muted'], e.text, [e.basis, { Confirmed: 'ok', Unverified: 'unsure' }[e.basis] ?? 'muted']]))));
+    holder.replaceChildren(table([['Time', 'n'], 'Player', 'Type', 'Event', ''], found.slice(0, LIMIT).map((e) => row([[clock(e.time), 'n t'], e.player ? label(e.player) : '', [e.kind, 'muted'], e.text, [e.basis, 'muted']]))));
   };
   const pick = (name, options, change) => el('select', { ariaLabel: name, onchange: (e) => { change(e.target.value); draw(); } }, ...options.map(([value, label]) => el('option', { value }, label)));
   const csv = () => {
     // A leading quote keeps spreadsheets from running player text as a formula.
     const cell = (v) => `"${String(v).replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
-    save(`${file.name.replace(/\.[^.]*$/, '')}-events.csv`, 'text/csv', '\ufeff' + [['time_ms', 'time', 'player', 'type', 'event', 'basis'], ...found.map((e) => [e.time, clock(e.time), e.player ? title(e.player) : '', e.kind, e.text, e.basis])].map((x) => x.map(cell).join(',')).join('\r\n'));
+    save(`${file.name.replace(/\.[^.]*$/, '')}-events.csv`, 'text/csv', '\ufeff' + [['time_ms', 'time', 'player', 'type', 'event', 'note'], ...found.map((e) => [e.time, clock(e.time), e.player ? title(e.player) : '', e.kind, e.text, e.basis])].map((x) => x.map(cell).join(',')).join('\r\n'));
   };
   draw();
   return [panel('Event log', '', holder, el('div', { className: 'controls' },

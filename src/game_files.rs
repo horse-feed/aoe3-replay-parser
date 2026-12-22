@@ -5,6 +5,7 @@
 //! length, "XR", u32 4, u32 8, then the element names, the attribute names and the root node.
 
 use serde::{Deserialize, Serialize};
+use crate::tech_checksum::{TechTree, TreeEffect, TreeTech};
 use std::collections::HashMap;
 
 type Text<'a> = &'a [u8];
@@ -143,6 +144,9 @@ pub struct GameFiles {
     research_ms: HashMap<String, u32>,
     /// Cards that a technology adds, by name in lower case.
     added_cards: HashMap<String, Card>,
+    /// The whole tech tree, for the checksums.
+    #[serde(skip)]
+    pub tech_tree: TechTree,
 }
 
 impl GameFiles {
@@ -169,12 +173,18 @@ impl GameFiles {
                 },
                 "powers" => files.powers = doc.children(&doc.root, "power").map(|p| doc.attribute(p, "name").unwrap_or_default()).collect(),
                 "protounitcommands" => files.unit_commands = doc.children(&doc.root, "protounitcommand").map(|p| doc.text(p, "name").unwrap_or_default()).collect(),
-                "civs" => files.civs = doc.children(&doc.root, "civ").map(|c| doc.text(c, "name").unwrap_or_default()).collect(),
+                "civs" => {
+                    files.civs = doc.children(&doc.root, "civ").map(|c| doc.text(c, "name").unwrap_or_default()).collect();
+                    files.tech_tree.age_techs = doc.children(&doc.root, "civ").map(|c| {
+                        doc.children(c, "agetech").filter_map(|a| Some((doc.text(a, "age")?, doc.text(a, "tech")?))).collect()
+                    }).collect();
+                }
                 "homecity" => if let Some(civ) = doc.text(&doc.root, "civ") {
                     homes.insert(civ.to_ascii_lowercase(), home_city(&doc));
                 },
                 _ => {
                     (files.technologies, files.added_cards) = technologies(&doc);
+                    files.tech_tree.techs = tech_tree(&doc);
                     files.research_ms = doc.children(&doc.root, "tech").filter_map(|t| {
                         Some((doc.attribute(t, "name")?, (doc.text(t, "researchpoints")?.parse::<f64>().ok()? * 1000.0) as u32))
                     }).filter(|t| t.1 > 0).collect();
@@ -301,4 +311,27 @@ fn technologies(doc: &Document) -> (HashMap<String, Technology>, HashMap<String,
         }
     }
     (found, added)
+}
+
+fn tech_tree(doc: &Document) -> Vec<TreeTech> {
+    doc.children(&doc.root, "tech").map(|tech| TreeTech {
+        name: doc.attribute(tech, "name").unwrap_or_default(),
+        research_points: doc.text(tech, "researchpoints").and_then(|t| t.parse().ok()).unwrap_or(0.0),
+        cost: doc.children(tech, "cost").filter_map(|c| decode(c.text).trim().parse::<f64>().ok()).fold(0.0, |a, b| a + b) as f32,
+        flags: doc.children(tech, "flag").map(|f| decode(f.text).trim().to_string()).collect(),
+        effects: doc.children(tech, "effects").flat_map(|e| doc.children(e, "effect")).map(|e| {
+            let target = doc.children(e, "target").next();
+            let is = |key: &str| doc.attribute(e, key).unwrap_or_default();
+            TreeEffect {
+                kind: is("type"),
+                target_kind: target.and_then(|t| doc.attribute(t, "type")).unwrap_or_default(),
+                target: decode(target.map_or(e.text, |t| t.text)).trim().to_string(),
+                status: is("status").to_ascii_lowercase(),
+                tech: is("tech"),
+                required_tech: is("reqtech"),
+                all_actions: is("allactions") == "1",
+                new_name: doc.attribute(e, "newname").is_some(),
+            }
+        }).collect(),
+    }).collect()
 }

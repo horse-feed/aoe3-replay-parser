@@ -195,6 +195,7 @@ fn read_techs(
             return Err(ParseError::Parse(format!("tech state of player {slot} does not start where expected")));
         }
         let mut techs = Vec::new();
+        let mut changed = Vec::new();
         for id in 0..count {
             if r.read_byte()? == 0 {
                 continue; // unchanged from the game's tech tree
@@ -202,6 +203,7 @@ fn read_techs(
             if r.read_u32()? != id {
                 return Err(ParseError::Parse(format!("tech state of player {slot} lost at tech {id}")));
             }
+            changed.push(id);
             let version = r.read_u32()?;
             if version >= 9 {
                 open_chunk(r, b"TN")?;
@@ -229,6 +231,7 @@ fn read_techs(
         }
         if let Some(player) = players.iter_mut().find(|p| p.slot_id == slot) {
             player.techs = techs;
+            player.changed_techs = changed;
         }
         if r.pos() > end {
             return Err(ParseError::Parse("tech state runs past its chunk".into()));

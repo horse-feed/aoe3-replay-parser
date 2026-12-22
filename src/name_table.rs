@@ -94,3 +94,11 @@ pub fn extract_name_tables(data: &[u8]) -> (HashMap<u32, String>, HashMap<u32, S
 
     (proto_map, tech_map)
 }
+
+/// Units and, after them, unit types such as `AbstractCavalry`, in the order of the numbers that the game gives them.
+pub fn units_and_types(data: &[u8]) -> Vec<String> {
+    match search(data, b"\x10\x00\x00\x00AbstractCavalry\x00", 0) {
+        Some(at) => parse_name_table(data, find_table_start(data, at), 10000),
+        None => Vec::new(),
+    }
+}

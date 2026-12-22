@@ -79,6 +79,9 @@ pub struct ShipmentEntry {
     pub time_str: String,
     pub card: String,
     pub cancelled: bool,
+    /// When it arrived, if a checksum proves it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_ms: Option<u32>,
 }
 
 /// Shipments in the order they were sent. A cancel names the card, so it marks
@@ -95,11 +98,13 @@ fn shipments(player_actions: &[&GameAction]) -> Vec<ShipmentEntry> {
                     card = format!("{kind} #{index}");
                 }
                 // Extra clicks before the game reacts are recorded too.
-                let repeat = sent.iter().rev().find(|(i, _)| *i == index)
-                    .map_or(false, |(_, s)| !s.cancelled && a.time - s.time < REPEAT_CLICK_MS);
-                if repeat { continue; }
+                let done_ms = get_detail_u64_opt(&a.details, "done_ms").map(|ms| ms as u32);
+                if let Some((_, s)) = sent.iter_mut().rev().find(|(i, _)| *i == index).filter(|(_, s)| !s.cancelled && a.time - s.time < REPEAT_CLICK_MS) {
+                    s.done_ms = s.done_ms.or(done_ms);
+                    continue;
+                }
                 let time_str = format_time(a.time as f64 / 1000.0);
-                sent.push((index, ShipmentEntry { time: a.time, time_str, card, cancelled: false }));
+                sent.push((index, ShipmentEntry { time: a.time, time_str, card, cancelled: false, done_ms }));
             }
             14 => {
                 if let Some((_, s)) = sent.iter_mut().rev().find(|(i, s)| *i == index && !s.cancelled) {
@@ -189,13 +194,14 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
     let apm = if minutes > 0.0 { (clicks as f64 / minutes * 10.0).round() / 10.0 } else { 0.0 };
 
     // Researches (deduplicated within 2s windows)
-    let mut researches = Vec::new();
-    let mut seen: HashSet<(u64, u32)> = HashSet::new();
+    let mut researches: Vec<HashMap<String, serde_json::Value>> = Vec::new();
+    let mut seen: HashMap<(u64, u32), usize> = HashMap::new();
     for a in &pa {
         if a.command_id == 1 {
             if let Some(tid) = get_detail_u64_opt(&a.details, "tech_id") {
                 let key = (tid, a.time / 2000);
-                if seen.insert(key) {
+                if let std::collections::hash_map::Entry::Vacant(new) = seen.entry(key) {
+                    new.insert(researches.len());
                     let mut entry = HashMap::new();
                     entry.insert("time".into(), serde_json::json!(a.time));
                     entry.insert("time_str".into(), serde_json::json!(format_time(a.time as f64 / 1000.0)));
@@ -208,6 +214,9 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
                         entry.insert("ages".into(), a.details.get("reaches_ages").cloned().unwrap_or(serde_json::json!([])));
                     }
                     researches.push(entry);
+                }
+                if let Some(ms) = a.details.get("done_ms") {
+                    researches[seen[&key]].insert("done_ms".into(), ms.clone());
                 }
             }
         }

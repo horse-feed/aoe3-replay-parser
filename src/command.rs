@@ -839,7 +839,7 @@ fn parse_subcommand(
             insert_raw(&mut details, r, start);
         }
         80 => {
-            // lombard_deposit - u32 resource, f32 amount (250 per click)
+            // lombard_deposit - u32 resource, f32 amount (250 per click, 300 in 2022)
             let start = r.pos();
             let resource_type = r.read_u32()?;
             details.insert("resource_type".into(), Value::from(resource_type));

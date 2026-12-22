@@ -20,17 +20,26 @@ replay (section 3.1), for example `AoE3DE_s.exe 608630`. `rec_format_version` ha
 
 | Build | Replays | Recorded | What was checked |
 |---|---|---|---|
-| 234693 | 2 | 2023-01 to 2023-02 | Layout; names from the tables in the replay |
-| 270052 | 6 | 2023-06 | Layout; names from the tables in the replay |
-| 305820 | 5 | 2023-10 | Layout; names from the tables in the replay |
-| 386756 | 164 | 2024-02 to 2026-03 | Layout and meaning, plus about 60 controlled test games |
+| 208935 | 1 | 2022-08 | Layout; names from the tables in the replay |
+| 214822 | 2 | 2022-08 to 2022-09 | Layout; names from the tables in the replay |
+| 226593 | 4 | 2022-10 to 2023-01 | Layout; names from the tables in the replay |
+| 234693 | 4 | 2023-01 to 2023-02 | Layout; names from the tables in the replay |
+| 270052 | 10 | 2023-06 | Layout; names from the tables in the replay |
+| 305820 | 8 | 2023-10 | Layout; names from the tables in the replay |
+| 357687 | 3 | 2023-11 to 2024-01 | Layout; names from the tables in the replay |
+| 386756 | 197 | 2024-02 to 2026-04 | Layout and meaning, plus about 60 controlled test games |
 | 608482 | 1 | 2026-10 | Studied earlier; no longer available for the automatic test |
-| 608630 | 9 | 2026-11 to 2026-12 | Layout and meaning, controlled test games |
+| 608630 | 11 | 2026-11 to 2026-12 | Layout and meaning, controlled test games |
+
+For 208935, 214822, 226593 and 357687 the dates are those of the upload to a replay site.
 
 "Layout" means that every byte of the command stream was decoded from the JSON file alone, with no gaps, and that every
 command agreed with the parser. Statements here without a build hold for all builds in this table.
 
-No replay from builds 386757 to 608481 has been seen. A change listed for 608482 may have come in anywhere in that gap.
+**Builds before 208935 (August 2022) store some commands differently.** Replays from 132601 to 207050 were tried and
+could not be decoded completely.
+
+No replay from builds 386757 to 608481 has been seen; 386756 was still in use on 2026-04-21. A change listed for 608482 may have come in anywhere in that gap.
 
 ### 1.2 Layout changes
 
@@ -277,7 +286,7 @@ Fields named `unknown_N` have no known meaning; N is the offset. "Always" means 
 
 Move or act on an entity. Also sent, as a copy, right after set_gather_point with gather_point 0.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 32 bytes
 
@@ -308,7 +317,7 @@ Move or act on an entity. Also sent, as a copy, right after set_gather_point wit
 
 Research a tech. Includes age-ups, politicians and revolutions.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 4 bytes
 
@@ -322,7 +331,7 @@ Research a tech. Includes age-ups, politicians and revolutions.
 
 Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 14 bytes, +2 only if `order_type` is 0 or 2, +4 only if the next bytes are FF FF FF FF
 
@@ -348,7 +357,7 @@ Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
 
 Place a building.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 44 bytes
 
@@ -372,7 +381,7 @@ Place a building.
 
 Set where a building sends what it makes.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 25 bytes
 
@@ -407,7 +416,7 @@ Never seen in a replay. The size comes from an older community parser.
 
 Delete the selected units or building.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 1 bytes
 
@@ -419,7 +428,7 @@ Delete the selected units or building.
 
 Stop.
 
-**Seen in builds:** 386756, 608630
+**Seen in builds:** 234693, 270052, 305820, 386756, 608630
 
 **Payload:** none
 
@@ -427,7 +436,7 @@ Stop.
 
 Use an ability.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 36 bytes, +1 only if `order_type` is 0
 
@@ -446,14 +455,14 @@ Use an ability.
 
 - `command_index` is the position of the `<ability>` element in `abilities/abilities.xml`, counted from 0 through the
   whole file. The element around it names the unit.
-- **By build:** checked against ability messages in chat for 386756 and 608630. In 234693, 270052 and 305820, indices
+- **By build:** checked against ability messages in chat for 386756 and 608630. In 208935 to 357687, indices
   up to 133 agree with 386756; later ones drift, and the parser leaves them unnamed.
 
 ### Cmd 13 — `market_trade` — CONFIRMED
 
 Buy or sell at the market.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 12 bytes
 
@@ -467,7 +476,7 @@ Buy or sell at the market.
 
 Cancel a shipment, or eject garrisoned units. It has no payload: the three words come early in the prefix.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** none
 
@@ -485,7 +494,7 @@ Cancel a shipment, or eject garrisoned units. It has no payload: the three words
 
 Resign.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 13 bytes
 
@@ -530,7 +539,7 @@ Send resources to another player.
 
 Turn a wall section into a gate.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** 234693, 270052, 305820, 357687, 386756, 608630
 
 **Payload:** 6 bytes
 
@@ -556,7 +565,7 @@ Never seen in a replay. The size comes from an older community parser.
 
 Switch a building or unit mode: ceremonies, shrines, factories and the like.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 6 bytes
 
@@ -584,7 +593,7 @@ Never seen in a replay. The size comes from an older community parser. In parser
 
 Ring the town bell.
 
-**Seen in builds:** 270052, 386756, 608630
+**Seen in builds:** 270052, 305820, 357687, 386756, 608630
 
 **Payload:** none
 
@@ -609,7 +618,7 @@ Turn on auto-scouting.
 
 Assign or select a control group.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 5 bytes
 
@@ -749,7 +758,7 @@ A cheat code was entered. Single player only.
 
 Cancel a queued item or toggle autoqueue, at the selected building.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 8 bytes
 
@@ -765,7 +774,7 @@ Cancel a queued item or toggle autoqueue, at the selected building.
 
 The ransom of an explorer went through. Follows trigger_ability 54.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630
 
 **Payload:** 9 bytes
 
@@ -782,7 +791,7 @@ The ransom of an explorer went through. Follows trigger_ability 54.
 
 Set the stance or formation of units.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 8 bytes in builds up to 386756, 12 bytes in builds from 608482
 
@@ -801,7 +810,7 @@ Set the stance or formation of units.
 
 Choose what a trade route Trading Post receives.
 
-**Seen in builds:** 270052, 386756, 608630
+**Seen in builds:** 226593, 234693, 270052, 357687, 386756, 608630
 
 **Payload:** 12 bytes
 
@@ -819,7 +828,7 @@ Choose what a trade route Trading Post receives.
 
 Turn on auto-repair. The game turns it off without a command.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630
 
 **Payload:** 4 bytes
 
@@ -834,7 +843,7 @@ Turn on auto-repair. The game turns it off without a command.
 
 Set where shipments arrive.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 8 bytes
 
@@ -847,7 +856,7 @@ Set where shipments arrive.
 
 Use a building ability such as ransom or levy.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630
 
 **Payload:** 4 bytes
 
@@ -873,7 +882,7 @@ Use a building ability such as ransom or levy.
 
 What a trigger_ability produced.
 
-**Seen in builds:** 234693, 270052, 305820, 386756
+**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756
 
 **Payload:** 16 bytes
 
@@ -911,7 +920,7 @@ Never seen in a replay. The size comes from an older community parser.
 
 Choose a home city deck.
 
-**Seen in builds:** all five builds tested
+**Seen in builds:** all nine builds tested
 
 **Payload:** 8 bytes
 
@@ -924,7 +933,7 @@ Choose a home city deck.
 
 Send all military units to a place, whatever is selected: the "Move all Military" hotkey.
 
-**Seen in builds:** 234693, 386756, 608630
+**Seen in builds:** 214822, 234693, 270052, 305820, 357687, 386756, 608630
 
 **Payload:** 12 bytes
 
@@ -941,7 +950,7 @@ Send all military units to a place, whatever is selected: the "Move all Military
 
 Sell livestock.
 
-**Seen in builds:** 305820, 386756
+**Seen in builds:** 214822, 270052, 305820, 386756
 
 **Payload:** 4 bytes
 
@@ -953,7 +962,7 @@ Sell livestock.
 
 Two in a row follow the Chaos ability of Hausa and Ethiopians.
 
-**Seen in builds:** 305820, 386756
+**Seen in builds:** 214822, 270052, 305820, 386756
 
 **Payload:** 16 bytes
 
@@ -970,7 +979,7 @@ Two in a row follow the Chaos ability of Hausa and Ethiopians.
 
 Switch the selected building between gathering and garrisoning its gatherers, such as a Hacienda. The command is the same in both directions.
 
-**Seen in builds:** 608630
+**Seen in builds:** 270052, 608630
 
 **Payload:** none
 
@@ -981,7 +990,7 @@ Switch the selected building between gathering and garrisoning its gatherers, su
 
 Pay for the selected foundation, placed for free by an Architect, so that villagers can build it.
 
-**Seen in builds:** 608630
+**Seen in builds:** 208935, 305820, 386756, 608630
 
 **Payload:** none
 
@@ -991,22 +1000,22 @@ Pay for the selected foundation, placed for free by an Architect, so that villag
 
 Build a Trading Post without the explorer.
 
-**Seen in builds:** 234693, 270052, 386756
+**Seen in builds:** 226593, 234693, 270052, 357687, 386756
 
 **Payload:** none
 
 ### Cmd 80 — `lombard_deposit` — CONFIRMED
 
-Deposit resources in the Lombards. One click deposits 250.
+Deposit resources in the Lombards. One click deposits 250; 300 in 2022.
 
-**Seen in builds:** 608630
+**Seen in builds:** 208935, 305820, 386756, 608630
 
 **Payload:** 8 bytes
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
 | 0 | u32 | `resource_type` | See `resource`, section 7 |
-| 4 | f32 | `amount` | Always 250.0 |
+| 4 | f32 | `amount` | 300 in a game from August 2022 (build 208935), 250 since |
 
 - Three clicks (food, wood, coin) gave resources 2, 1 and 0. Nothing tells which Lombard was used.
 

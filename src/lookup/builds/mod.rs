@@ -24,7 +24,8 @@ static KNOWN: [(u32, u32, &Tables); 2] = [
 ];
 
 /// Builds whose replays were decoded completely and checked, oldest first.
-pub const VERIFIED_BUILDS: [u32; 6] = [234693, 270052, 305820, 386756, 608482, 608630];
+pub const VERIFIED_BUILDS: [u32; 10] =
+    [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608482, 608630];
 
 pub const NEWEST_KNOWN_BUILD: u32 = VERIFIED_BUILDS[VERIFIED_BUILDS.len() - 1];
 

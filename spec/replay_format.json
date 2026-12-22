@@ -4,14 +4,18 @@
   "about": "Machine-readable layout. REPLAY_FORMAT.md is the companion for reading, with the evidence and the parts of the world state that this file leaves out. The repository tests decode replays with this file alone and compare the result with the parser.",
   "builds": {
     "verified": [
-      {"build": 234693, "replays": 2, "recorded": "2023-01 to 2023-02"},
-      {"build": 270052, "replays": 6, "recorded": "2023-06"},
-      {"build": 305820, "replays": 5, "recorded": "2023-10"},
-      {"build": 386756, "replays": 164, "recorded": "2024-02 to 2026-03"},
+      {"build": 208935, "replays": 1, "recorded": "2022-08"},
+      {"build": 214822, "replays": 2, "recorded": "2022-08 to 2022-09"},
+      {"build": 226593, "replays": 4, "recorded": "2022-10 to 2023-01"},
+      {"build": 234693, "replays": 4, "recorded": "2023-01 to 2023-02"},
+      {"build": 270052, "replays": 10, "recorded": "2023-06"},
+      {"build": 305820, "replays": 8, "recorded": "2023-10"},
+      {"build": 357687, "replays": 3, "recorded": "2023-11 to 2024-01"},
+      {"build": 386756, "replays": 197, "recorded": "2024-02 to 2026-04"},
       {"build": 608482, "replays": 1, "recorded": "2026-10", "note": "Studied earlier; the replay is no longer available for testing"},
-      {"build": 608630, "replays": 9, "recorded": "2026-11 to 2026-12"}
+      {"build": 608630, "replays": 11, "recorded": "2026-11 to 2026-12"}
     ],
-    "gaps": "No replay from builds 386757 to 608481 has been seen. A change dated 608482 may have come in anywhere in that gap.",
+    "gaps": "Builds before 208935 (August 2022) store some commands differently: replays from 132601 to 207050 were tried and could not be decoded completely. No replay from builds 386757 to 608481 has been seen; 386756 was still in use on 2026-04-21. A change dated 608482 may have come in anywhere in that gap.",
     "changes": [
       {"first_seen": 608482, "last_without": 386756, "what": "train: u32 0xFFFFFFFF added at the end of the payload", "command": 2},
       {
@@ -148,7 +152,7 @@
         {"name": "unknown_28", "type": "i32", "seen": [-1]}
       ],
       "flags": {"0x00040000": "attack-move", "0x00010000": "patrol", "0x00020000": "unknown; set whenever unknown_4 is not 0"},
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -189,7 +193,7 @@
       "status": "confirmed",
       "summary": "Research a tech. Includes age-ups, politicians and revolutions.",
       "payload": [{"name": "tech_id", "type": "u32", "doc": "Index into the tech table"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -231,7 +235,7 @@
         {"name": "federal_card", "type": "u16", "if": {"field": "order_type", "in": [0, 2]}, "doc": "1 = card_index counts within the cards added by federal states (United States, Mexicans), not the deck"},
         {"name": "trailer", "type": "u32", "if": {"next_bytes": "ffffffff"}, "doc": "Present in builds 608482 and later. The first build that has it is unknown, so test for the bytes: another command would start with 01"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -312,7 +316,7 @@
         {"name": "socket_type", "type": "u32", "doc": "Trading Posts only: 17 = trade route, 18 = native settlement; else 0xFFFFFFFF"},
         {"name": "socket_id", "type": "u32", "doc": "Trade route number, or the civ id of the natives"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -364,7 +368,7 @@
         {"name": "target_entity", "type": "u32", "doc": "0xFFFFFFFF = none"},
         {"name": "interact_mode", "type": "u8", "doc": "3, except for the game option: 0 = off, 1 = all buildings, 2 = only Town Centers"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -412,7 +416,7 @@
       "status": "confirmed",
       "summary": "Delete the selected units or building.",
       "payload": [{"name": "flag", "type": "u8"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -446,7 +450,7 @@
       "status": "confirmed",
       "summary": "Stop.",
       "payload": [],
-      "seen_in_builds": [386756, 608630],
+      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -490,7 +494,7 @@
         {"name": "power_id", "type": "u32", "doc": "Position in powers.xml; set only by AI players, else 0xFFFFFFFF"},
         {"name": "unknown_36", "type": "u8", "seen": [0, 1], "if": {"field": "order_type", "in": [0]}}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -537,7 +541,7 @@
         {"name": "unknown_4", "type": "u32"},
         {"name": "amount", "type": "f32", "doc": "Positive = buy, negative = sell"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -578,7 +582,7 @@
         "Without the shipment flag and cancel_a = -1: eject everyone from the selected building.",
         "Without the shipment flag and any other cancel_a: eject the selected unit from building cancel_a."
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -618,7 +622,7 @@
         {"name": "resign_slot_id", "type": "u32", "doc": "Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player. Use player_slot_id"},
         {"name": "unknown_8", "type": "bytes", "count": 5}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -735,7 +739,7 @@
         {"name": "transform_flag", "type": "u8", "seen": [1]},
         {"name": "extra_flag", "type": "u8", "seen": [1]}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -782,7 +786,7 @@
         {"name": "prefix", "type": "u16", "doc": "0xFFFF for humans. AI players also send 0x01FF, with no mode"},
         {"name": "mode_id", "type": "i32", "doc": "Position in protounitcommands.xml; only appended to between builds. -1 with prefix 0x01FF"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -826,7 +830,7 @@
       "summary": "Ring the town bell.",
       "payload": [],
       "flags": {"0x00010000": "bell on, villagers garrison", "0x00020000": "bell off, back to work"},
-      "seen_in_builds": [270052, 386756, 608630],
+      "seen_in_builds": [270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -893,7 +897,7 @@
       "status": "confirmed",
       "summary": "Assign or select a control group.",
       "payload": [{"name": "action_type", "type": "u8", "doc": "1 = assign, 0 = select"}, {"name": "group", "type": "u32"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1077,7 +1081,7 @@
         {"name": "payload_a", "type": "u32", "doc": "Rises through the game; probably the id of the queued item"},
         {"name": "payload_b", "type": "u32", "doc": "0xFFFFFFFF = item cancelled; equal to payload_a = autoqueue toggled, which rests on one test"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1116,7 +1120,7 @@
         {"name": "killer_entity_id", "type": "u32"},
         {"name": "killer_slot", "type": "u8"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1160,7 +1164,7 @@
       "notes": [
         "The build where the payload grew from 8 to 12 bytes lies somewhere from 386757 to 608482. For a build in that gap, take 12 bytes only if a plausible command starts at +12 and not at +8."
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1227,7 +1231,7 @@
         {"name": "crate_proto_id", "type": "u16", "doc": "Type of the crate it will get"},
         {"name": "unknown_10", "type": "u16", "seen": [0]}
       ],
-      "seen_in_builds": [270052, 386756, 608630],
+      "seen_in_builds": [226593, 234693, 270052, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1265,7 +1269,7 @@
       "status": "confirmed",
       "summary": "Turn on auto-repair. The game turns it off without a command.",
       "payload": [{"name": "entity_id", "type": "u32", "doc": "The building"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1299,7 +1303,7 @@
       "status": "confirmed",
       "summary": "Set where shipments arrive.",
       "payload": [{"name": "entity_id", "type": "u32", "doc": "The building"}, {"name": "shipment_type", "type": "u32", "enum": "shipment_type"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1334,7 +1338,7 @@
       "status": "confirmed",
       "summary": "Use a building ability such as ransom or levy.",
       "payload": [{"name": "ability_id", "type": "u32", "enum": "triggered_ability"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1373,7 +1377,7 @@
         {"name": "civ_group", "type": "u32", "doc": "1 United States, 4 Asian, 5 Hausa, 6 European"},
         {"name": "modifier_id", "type": "u32", "doc": "The ability_id behind it"}
       ],
-      "seen_in_builds": [234693, 270052, 305820, 386756],
+      "seen_in_builds": [214822, 226593, 234693, 270052, 305820, 357687, 386756],
       "examples": [
         {
           "build": 386756,
@@ -1455,7 +1459,7 @@
       "status": "confirmed",
       "summary": "Choose a home city deck.",
       "payload": [{"name": "deck_id", "type": "u32"}, {"name": "card_id", "type": "u32", "doc": "Tech id of a card, 0xFFFFFFFF = none"}],
-      "seen_in_builds": [234693, 270052, 305820, 386756, 608630],
+      "seen_in_builds": [208935, 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1494,7 +1498,7 @@
         {"name": "y", "type": "f32"},
         {"name": "z", "type": "f32"}
       ],
-      "seen_in_builds": [234693, 386756, 608630],
+      "seen_in_builds": [214822, 234693, 270052, 305820, 357687, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1530,7 +1534,7 @@
       "status": "confirmed",
       "summary": "Sell livestock.",
       "payload": [{"name": "unknown_0", "type": "u32"}],
-      "seen_in_builds": [305820, 386756],
+      "seen_in_builds": [214822, 270052, 305820, 386756],
       "examples": [
         {
           "build": 386756,
@@ -1569,7 +1573,7 @@
         {"name": "unknown_id", "type": "u32", "doc": "Constant per player and game"},
         {"name": "unknown_12", "type": "f32", "seen": [-1.0]}
       ],
-      "seen_in_builds": [305820, 386756],
+      "seen_in_builds": [214822, 270052, 305820, 386756],
       "examples": [
         {
           "build": 386756,
@@ -1606,7 +1610,7 @@
       "status": "confirmed",
       "summary": "Switch the selected building between gathering and garrisoning its gatherers, such as a Hacienda. The command is the same in both directions.",
       "payload": [],
-      "seen_in_builds": [608630],
+      "seen_in_builds": [270052, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1645,7 +1649,7 @@
       "status": "confirmed",
       "summary": "Pay for the selected foundation, placed for free by an Architect, so that villagers can build it.",
       "payload": [],
-      "seen_in_builds": [608630],
+      "seen_in_builds": [208935, 305820, 386756, 608630],
       "examples": [
         {
           "build": 608630,
@@ -1684,7 +1688,7 @@
       "status": "confirmed",
       "summary": "Build a Trading Post without the explorer.",
       "payload": [],
-      "seen_in_builds": [234693, 270052, 386756],
+      "seen_in_builds": [226593, 234693, 270052, 357687, 386756],
       "examples": [
         {
           "build": 386756,
@@ -1715,12 +1719,12 @@
       "id": 80,
       "name": "lombard_deposit",
       "status": "confirmed",
-      "summary": "Deposit resources in the Lombards. One click deposits 250.",
+      "summary": "Deposit resources in the Lombards. One click deposits 250; 300 in 2022.",
       "payload": [
         {"name": "resource_type", "type": "u32", "enum": "resource"},
-        {"name": "amount", "type": "f32", "seen": [250.0]}
+        {"name": "amount", "type": "f32", "seen": [250.0, 300.0], "doc": "300 in a game from August 2022 (build 208935), 250 since"}
       ],
-      "seen_in_builds": [608630],
+      "seen_in_builds": [208935, 305820, 386756, 608630],
       "examples": [
         {
           "build": 608630,

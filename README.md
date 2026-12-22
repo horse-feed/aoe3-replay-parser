@@ -13,14 +13,18 @@ The game is patched often and the format changes with it. One parser reads all o
 
 | Game build | Recorded | Replays checked |
 |---|---|---|
-| 234693 | 2023-01 to 2023-02 | 2 |
-| 270052 | 2023-06 | 6 |
-| 305820 | 2023-10 | 5 |
-| 386756 | 2024-02 to 2026-03 | 164 |
+| 208935 | 2022-08 | 1 |
+| 214822 | 2022-08 to 2022-09 | 2 |
+| 226593 | 2022-10 to 2023-01 | 4 |
+| 234693 | 2023-01 to 2023-02 | 4 |
+| 270052 | 2023-06 | 10 |
+| 305820 | 2023-10 | 8 |
+| 357687 | 2023-11 to 2024-01 | 3 |
+| 386756 | 2024-02 to 2026-04 | 197 |
 | 608482 | 2026-10 | 1 |
-| 608630 | 2026-11 to 2026-12 | 9 |
+| 608630 | 2026-11 to 2026-12 | 11 |
 
-For any other build the parser does its best and says so in `warnings`. What changed in which build is in
+Older builds, before August 2022, are not read completely yet. For any other build the parser does its best and says so in `warnings`. What changed in which build is in
 [section 1 of the format description](spec/REPLAY_FORMAT.md#1-versions). [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a build.
 
 ## Use

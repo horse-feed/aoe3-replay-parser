@@ -859,6 +859,19 @@ async function read(file) {
   }
 }
 
+$('sample').onclick = async () => {
+  const name = 'Kaiserklein vs Optimus - Florida.age3yrec', button = $('sample');
+  button.disabled = true;
+  $('status').textContent = 'Loading the sample replay…';
+  try {
+    const answer = await fetch('sample.age3yrec');
+    if (!answer.ok) throw new Error(`status ${answer.status}`);
+    await read(new File([await answer.blob()], name));
+  } catch (e) {
+    $('status').textContent = `Could not load the sample replay. (${e.message})`;
+  }
+  button.disabled = false;
+};
 $('file').onchange = (e) => { if (e.target.files[0]) read(e.target.files[0]); e.target.value = ''; };
 addEventListener('scroll', untip);
 addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('over'); });

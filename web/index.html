@@ -17,6 +17,7 @@
     <strong>Upload replay</strong>
     <span>Click to choose an Age of Empires III: Definitive Edition replay, or drop it here.</span>
     <span class="muted">Replays are in <code>Games\Age of Empires 3 DE\&lt;number&gt;\Savegame</code> in your user folder. The file is read in your browser and does not leave your computer.</span>
+    <button class="button" id="sample" type="button">Try a sample replay</button>
     <span class="limits">
       <b>Limitations</b>
       <span>For most actions, replays only record attempts to complete actions, and not whether the action succeeded. For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.</span>
@@ -26,6 +27,7 @@
   <p id="status" role="status"></p>
   <div id="report" hidden></div>
 </main>
+<footer><a href="https://github.com/horse-feed/aoe3-replay-parser">Parser on GitHub</a></footer>
 <div id="tip" hidden></div>
 <script type="module" src="app.js"></script>
 </body>

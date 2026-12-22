@@ -32,6 +32,8 @@ code { font: 12px ui-monospace, Consolas, monospace; }
 #intro > strong { font-size: 26px; font-weight: 600; }
 #intro > span { max-width: 620px; font-size: 15px; }
 #intro > .muted { font-size: 13px; }
+#sample { margin-top: 8px; padding: 9px 20px; }
+footer { padding: 24px var(--side); text-align: center; font-size: 13px; }
 #intro .limits { display: grid; gap: 8px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); text-align: left; font-size: 14px; }
 .over #report { box-shadow: inset 0 0 0 3px var(--accent); }
 

@@ -5,7 +5,7 @@ and, when a side resigned, the winner. It comes in three parts:
 
 - **Parser**, a Rust library and command line program: [`src/`](src)
 - **Description of the file format**, [for reading](spec/REPLAY_FORMAT.md) and [for programs and agents](spec/replay_format.json)
-- **Demo page** that shows a replay in the browser without uploading it: [`web/`](web)
+- **[Demo page](https://horse-feed.github.io/aoe3-replay-parser/)** that shows a replay in the browser without uploading it: [`web/`](web)
 
 ## Game versions
 
@@ -46,7 +46,8 @@ for player in &replay.players {
 
 Use `default-features = false` for the library without the command line parts.
 
-**A replay stores orders, not results.** A trained unit in the output is one that was ordered. Resources, losses and scores are not in the file.
+**A replay mostly stores orders, not results.** A trained unit in the output is one that was ordered. Resources and scores cannot be read. Some results can be:
+placed buildings, collected treasures, ages reached, finished research, some shipments and many of the lost units.
 
 ## Demo page
 
@@ -70,4 +71,4 @@ AOE3_REPLAY_DIR="path/to/Savegame" cargo test --release --test corpus -- --ignor
 ## License
 
 [MIT](LICENSE). This project is unofficial and not affiliated with or endorsed by Microsoft. Age of Empires and the names of its units, technologies and
-cards, and the pictures in `web/cards`, `web/icons` and `web/ground`, belong to Microsoft and are not covered by the license.
+cards, and the pictures in `web/cards`, `web/icons`, `web/gui` and `web/ground`, belong to Microsoft and are not covered by the license.

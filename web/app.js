@@ -475,11 +475,13 @@ function buildOrders(r) {
   const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
   let limit = 10;
   const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
-  const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `✓ ${o.text} reached`)) : order(p, o));
-  const order = (p, o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
+  const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `${o.text} reached`)) : order(p, o));
+  /** Whether it is known that this happened, and by whom. */
+  const certain = (o) => Boolean(o.placed || o.done || (o.treasure && !o.contested));
+  const order = (p, o) => el('div', { className: `line${o.kind === 'Age-up' ? ' agerow' : ''}${certain(o) ? '' : ' unsure'}` }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
     el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.treasure ? gain(o.treasure) : o.text), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
-      o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, o.placed ? el('span', { className: 'ok' }, ' ✓') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null,
-      o.kind === 'Treasure' ? (o.contested ? el('span', { className: 'muted' }, ', contested') : el('span', { className: 'ok' }, ' ✓')) : null,
+      o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, o.done ? el('span', { className: 'finish' }, `${o.kind === 'Shipment' ? 'arrived' : 'done'} ${clock(o.done)}`) : null,
+      o.contested ? el('span', { className: 'muted' }, ', contested') : null,
       o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
@@ -506,8 +508,8 @@ function buildOrders(r) {
     info('Limitations', 'For most actions, replays only record attempts, and not whether the action succeeded.',
       'For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.',
       '“5x” counts every attempt in that minute, so the real number can be lower.',
-      'In the limited cases where we can be certain that something occurred, we indicate this with a ✓ and the time.',
-      'A ✓ on a building means that it was placed, not that it was finished.',
+      'Entries in gray are not certain. For all others, we can be certain that they occurred.',
+      'For a building, this means that it was placed, not that it was finished.',
       'A treasure is contested if both sides went for it within 30 seconds. It was collected at that time, but possibly by the other player.'),
     el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),

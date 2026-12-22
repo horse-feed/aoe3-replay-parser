@@ -119,7 +119,7 @@ function agesReached(r, player) {
     const says = (named) => lookup.ages.findIndex((forms) => forms.some(named)) + 1, order = (p, reached) => p.summary.age_ups.filter((o) => o.time <= m.time && o.ages.includes(reached + 1)).at(-1);
     let age = says((form) => form.replace('%s', () => name) === text || numbered(inside(text, form.split('%s'))));
     if (!age) { // Some names cannot be printed. The game tells the other players, so it is about the only one of those who had ordered that age.
-      const nameless = says((form) => form.replace('%s', '').trim() === text), able = r.players.filter((p) => p.slot_id !== m.to_id && order(p, nameless));
+      const nameless = says((form) => form.replace('%s', '').trim() === text.replace(/#[# ]*/, '').trim()), able = r.players.filter((p) => p.slot_id !== m.to_id && order(p, nameless));
       if (nameless && able.length === 1 && able[0] === player) age = nameless;
     }
     if (!age || ages.some((a) => a.age === age)) continue;

@@ -111,10 +111,12 @@ const announcements = (r) => r.chat.filter((m) => m.from_id === 0 && m.time > 0 
 
 /** When each age was reached, as the game announced it in any of its languages, with the order that led to it. */
 function agesReached(r, player) {
-  const name = title(player).replaceAll('\u00a0', ' '), ages = [];
+  const named = (p) => title(p).replaceAll('\u00a0', ' '), name = named(player), ages = [];
+  // The game can write "Player 2" for a name; the number is the slot.
+  const others = r.players.map(named), number = new RegExp(`^\\p{L}+ ${player.slot_id}$`, 'u'), numbered = (who) => who && number.test(who) && !others.includes(who);
   for (const m of r.said) {
     const text = m.text.replaceAll('\u00a0', ' ').trim();
-    const age = lookup.ages.findIndex((forms) => forms.some((form) => form.replace('%s', () => name) === text)) + 1;
+    const age = lookup.ages.findIndex((forms) => forms.some((form) => form.replace('%s', () => name) === text || numbered(inside(text, form.split('%s'))))) + 1;
     if (!age || ages.some((a) => a.age === age)) continue;
     const since = ages.at(-1)?.time ?? 0;
     ages.push({ age, time: m.time, order: player.summary.age_ups.filter((o) => o.time <= m.time && o.time >= since).at(-1) });

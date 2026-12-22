@@ -21,6 +21,7 @@ pub mod lookup;
 pub mod analysis;
 pub mod shipment;
 pub mod fights;
+pub mod checksum;
 pub mod map_state;
 
 use error::Result;
@@ -98,7 +99,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
 
     // Command stream
     let build: u32 = result.build_number.parse().unwrap_or(0);
-    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, dropped_frames) = command::parse_commands(&data, build)?;
+    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, dropped_frames) = command::parse_commands(&data, build)?;
     if dropped_frames > 0 {
         result.warnings.push(format!(
             "{dropped_frames} frames could not be read to the end, so commands may be missing"
@@ -118,6 +119,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     result.resigns = cmd_resigns;
     result.actions = cmd_actions;
     result.recorder_view = recorder_view;
+    result.object_checksums = object_checksums;
 
     // Resolve IDs using embedded name tables
     let (replay_proto, replay_tech) = name_table::extract_name_tables(&data);
@@ -134,6 +136,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
         Ok(state) => result.starting_state = state,
         Err(e) => result.warnings.push(format!("starting map not read: {e}")),
     }
+    checksum::mark_collected(&mut result.starting_state.treasures, &result.object_checksums, &result.actions);
     if result.settings.map_name.is_empty() {
         result.settings.map_name = map_state::map_name(&data).unwrap_or_default();
     }

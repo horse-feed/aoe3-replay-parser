@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape, quoteattr
 import lz4.block
 
 DEFAULT = ["abilities/abilities.xml", "abilities/powers.xml", "protoy.xml", "techtreey.xml",
-           "protounitcommands.xml", "battle.xml", "traderoutes.xml", "civs.xml", "mapspecifictechs.xml",
+           "protounitcommands.xml", "battle.xml", "traderoutes.xml", "civs.xml", "mapspecifictechs.xml", "nuggets.xml",
            "strings/english/stringtabley.xml"]
 
 

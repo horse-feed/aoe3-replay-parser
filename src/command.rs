@@ -924,7 +924,8 @@ const ALL_CAMERA: u8 = CAMERA_X | CAMERA_Y | CAMERA_Z | CAMERA_DIRECTION;
 /// Flags of the first frame, counted from the initial marker.
 const FIRST_FRAME_FLAGS: usize = 93;
 
-pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, usize)> {
+pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, usize)> {
+    let mut object_checksums = Vec::new();
     let mut chat: Vec<ChatMessage> = Vec::new();
     let mut resigns: Vec<Resign> = Vec::new();
     let mut actions: Vec<GameAction> = Vec::new();
@@ -1036,6 +1037,10 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
             Err(_) => break,
         };
         duration += time_inc as u32;
+        let sum = Reader::from_offset(data, marker_pos + 13 + 16 * 4).read_u32()?;
+        if sum != 0 {
+            object_checksums.push((duration, sum));
+        }
 
         if let Some(now) = camera_move(duration, eye, forward) {
             if view.camera.last().map_or(true, |c| (c.x, c.z, c.height) != (now.x, now.z, now.height)) {
@@ -1122,7 +1127,7 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
         }
     }
 
-    Ok((duration, chat, resigns, actions, view, dropped_frames + misaligned_frames))
+    Ok((duration, chat, resigns, actions, view, object_checksums, dropped_frames + misaligned_frames))
 }
 
 /// Where the recording player's line of sight meets height 0.

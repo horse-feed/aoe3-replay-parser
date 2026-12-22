@@ -6,6 +6,7 @@ Each folder is what extract_game_data.py wrote; the newest comes first, older on
 that changed since. Writes web/messages/<language>.json: "done" and "shipped" are the texts of
 "X improvement complete." and "X Shipment has arrived." around the name, "research" and
 "shipments" go from a name to its technologies, and "cards" from a card's own message to it.
+"rescues" goes from the message for a rescued unit, with %s for the player, to the treasures with it.
 Also writes web/messages.json: the "done" and "shipped" texts of all languages.
 """
 import json
@@ -48,7 +49,7 @@ def main():
     out.mkdir(exist_ok=True)
     frames = {}
     for path in sorted((folders[0] / "strings").iterdir()):
-        table = {"research": defaultdict(list), "shipments": defaultdict(list), "cards": defaultdict(list)}
+        table = {"research": defaultdict(list), "shipments": defaultdict(list), "cards": defaultdict(list), "rescues": defaultdict(list)}
 
         def add(kind, text, tech):
             if text and tech not in table[kind][text]:
@@ -58,6 +59,10 @@ def main():
             text = strings(folder, path.name)
             if folder is folders[0]:
                 frames[path.name] = {k: PLACE.split(text[i], 1) for k, i in (("done", DONE), ("shipped", SHIPPED))}
+            for treasure in ElementTree.parse(folder / "nuggets.xml").iter("nugget"):
+                message = text.get(treasure.findtext("applystringid"), "")
+                if treasure.findtext("type") == "ConvertUnit" and PLACE.search(message):
+                    add("rescues", PLACE.sub("%s", message, 1), treasure.findtext("name"))
             for tech, name, own, framed, card in tree:
                 name = text.get(name)
                 if name and not card:

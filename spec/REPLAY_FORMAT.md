@@ -199,7 +199,7 @@ The marker bytes can also occur in map data, so take the first one whose flags b
 | u8 | 1 |
 | u32 x 2 | 0, 0 |
 | u32 | 25, the number of checksums |
-| u32 x 25 | Desync checksums |
+| u32 x 25 | Desync checksums, section 4.6 |
 | u8 | Flags, section 4.3 |
 | f32 ... | Camera, as the flags say |
 | u32 + entries | Chat messages |
@@ -247,6 +247,23 @@ Skip them when looking for events such as age-ups.
 
 A command records that an order was given, not that it worked. Of 2,789 research orders by people, 767 repeat an earlier one. Shipments, age-ups and finished improvements can be confirmed from
 chat; trained units cannot.
+
+### 4.6 Checksums
+
+The 25 checksums of a frame are there to notice that two computers disagree about the game, so they cover what **happened**.
+Each is a CRC32 (polynomial 0xEDB88320, start 0, no final xor) over u32 values, little-endian, that the game computed in that frame; 0 if there were none.
+The table after the compressed data names the values, for example `setResource -- resourceID`. A name without a value adds the constant 0x140275E3.
+
+| Checksum | Values |
+|---|---|
+| 1 | Resource gains: u32 resource (0 coin, 1 wood, 2 food), f32 new amount, u32 0, f32 old amount |
+| 16 | Objects created, removed and so on: 0x140275E3, u32 object id |
+
+A checksum cannot be turned back into many values, but a guess can be tested. **Collected treasures**: when checksum 16 is the CRC of
+0x140275E3 and the id of a treasure (section 3), that treasure was collected; the reward is added in the frame before. In 459 games of all builds, 3,906 treasures were found this
+way. All of them had been clicked before, and none was clicked again. In 234 of 236 pickups of the first minute that could be read, checksum 1 has exactly the amount of the
+treasure catalogue. The player is the one who last sent a unit there, at least a second before: 144 of 145 match the game's message.
+A treasure that is a captive unit is not removed, so it does not show up; the game's message tells.
 
 ## 5. Command prefix
 
@@ -1126,4 +1143,5 @@ Positions in `battle.xml`. 37 exists only in build 608630. 0 was never seen in a
 - Command 0: the distance-like number in 70 moves.
 - Commands 6, 24, 26 and 65: never seen.
 - The build in which `train` and `set_stance` grew. A replay from any build between 386757 and 608481 would help.
+- Checksums: only 1 and 16 are described, and frames with several events are not read.
 - World state: most of the player blocks, map triggers and the AI memory.

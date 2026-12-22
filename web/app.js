@@ -163,11 +163,43 @@ function confirm(r, player, researches, shipments) {
   }
 }
 
+const amountOf = (t) => `${Math.round(t.amount)} ${t.resource === 'xp' ? 'XP' : t.resource}`;
+
+/** What a treasure gives, in words. */
+function contents(t) {
+  const known = lookup.map.treasures?.[t.name];
+  if (t.resource) return amountOf(t);
+  if (known?.units?.length) {
+    const count = Math.max(1, known.units.length > 1 ? 1 : Math.round(t.amount)), list = [...new Set(known.units)].map((u) => english('units', u)).join(', ');
+    return count > 1 ? `${count} ${list}` : list;
+  }
+  return t.reward === 'hitpoints' ? `${Math.round((t.amount - 1) * 100)}% more hitpoints` : 'an upgrade';
+}
+
+/**
+ * The parser sees a treasure disappear. A unit held captive stays when it is rescued, so there
+ * the game's message tells, together with that player's order to go there.
+ */
+function rescues(r) {
+  const frames = Object.entries(lookup.messages?.rescues ?? {}).map(([text, names]) => [text.split('%s'), names]);
+  for (const m of r.said) {
+    const text = spaced(m.text);
+    for (const [around, names] of frames) {
+      const p = r.players.find((q) => spaced(title(q)) === inside(text, around));
+      const near = p && r.map.treasures.filter((t) => t.collected_ms === undefined && names.includes(t.name))
+        .map((t) => [t, r.treasure_orders.filter((o) => o[2] === t.id && o[1] === p.slot_id && o[0] <= m.time && o[0] > m.time - 60000).at(-1)?.[0]])
+        .filter(([, time]) => time !== undefined).sort((a, b) => b[1] - a[1])[0];
+      if (near) { Object.assign(near[0], { collected_ms: m.time, collected_by: p.slot_id }); break; }
+    }
+  }
+}
+
 /** Works out everything the views share, once per replay. */
 function prepare(r) {
   r.said = announcements(r);
   r.end = r.duration_seconds * 1000;
   r.confirms = !!lookup.messages;
+  rescues(r);
   r.players.sort((a, b) => a.team_id - b.team_id || a.slot_id - b.slot_id);
   const first = Math.min(Math.max(r.settings.starting_age_id ?? 0, 0), 4);
   for (const p of r.players) {
@@ -192,12 +224,17 @@ function prepare(r) {
     confirm(r, p, p.techs, p.cards);
     p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
+    p.treasures = r.map.treasures.filter((t) => t.collected_by === p.slot_id).map((t) => ({
+      time: t.collected_ms, text: `Got ${contents(t)} from treasure`, contested: t.contested,
+      name: { food: 'CrateofFood', wood: 'CrateofWood', coin: 'CrateofCoin' }[t.resource] ?? lookup.map.treasures?.[t.name]?.units?.[0],
+    }));
     p.commandCount = total(Object.values(p.commands));
     p.controlGroups = p.commands.control_group ?? 0;
     p.steps = [
       ...p.units.map((o) => ({ ...o, kind: 'Unit' })), ...p.buildings.map((o) => ({ ...o, kind: 'Building' })),
       ...p.techs.map((o) => ({ ...o, kind: 'Research' })), ...p.cards.map((o) => ({ ...o, kind: 'Shipment' })),
       ...p.ageOrders.map((o) => ({ ...o, kind: 'Age-up' })), ...p.trades.map((o) => ({ ...o, kind: 'Market', count: 1 })),
+      ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
     ].sort((a, b) => a.time - b.time);
   }
   r.events = events(r);
@@ -212,7 +249,8 @@ function events(r) {
       const last = merged.at(-1);
       if (o.count && last?.kind === o.kind && last.text === o.text && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
-    for (const o of merged) list.push({ time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Order only' });
+    for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, basis: o.contested ? 'Contested' : '' }
+      : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
   for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', '), basis: '' });
@@ -416,19 +454,20 @@ function decks(p) {
 
 /** The picture of what was ordered, or an empty cell. Trades have none. */
 function icon(p, o) {
-  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' ? 'units' : 'techs']?.[o.name];
+  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[['Unit', 'Building', 'Treasure'].includes(o.kind) ? 'units' : 'techs']?.[o.name];
   return card || small ? el('img', { src: card ? `cards/${card}.webp` : `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
 function buildOrders(r) {
-  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
+  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
   let limit = 10;
   const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `✓ ${o.text} reached`)) : order(p, o));
   const order = (p, o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
     el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.text), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
       o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null,
-      o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
+      o.kind === 'Treasure' ? (o.contested ? el('span', { className: 'muted' }, ', contested') : el('span', { className: 'ok' }, ' ✓')) : null,
+      ['Unit', 'Building', 'Treasure'].includes(o.kind) ? null : el('span', { className: 'kind' }, o.kind)));
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
     const cells = r.players.map((p) => {
@@ -454,7 +493,8 @@ function buildOrders(r) {
     info('Limitations', 'For most actions, replays only record attempts, and not whether the action succeeded.',
       'For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.',
       '“5x” counts every attempt in that minute, so the real number can be lower.',
-      'In the limited cases where we can be certain that something occurred, we indicate this with a ✓ and the time.'),
+      'In the limited cases where we can be certain that something occurred, we indicate this with a ✓ and the time.',
+      'A treasure is contested if both sides went for it within 30 seconds. It was collected at that time, but possibly by the other player.'),
     el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
   el('div', { className: 'cols' }, ...r.players.map(decks))];
@@ -514,8 +554,7 @@ function mapView(r) {
     spots.push({ x: s.x, z: s.z, size: 7, from: 0, lines: [s.n > 1 ? `${text}, ${s.n}` : text] });
   }
   for (const s of treasures) {
-    const gives = s.resource ? `${Math.round(s.amount)} ${s.resource === 'xp' ? 'XP' : s.resource}` : '';
-    spots.push({ x: s.x, z: s.z, size: 7, from: 0, lines: ['Treasure', ...(gives ? [gives] : []), ...(s.guardians?.length ? [`Guardians: ${s.guardians.length}`] : [])] });
+    spots.push({ x: s.x, z: s.z, size: 7, from: 0, until: s.collected_ms, lines: ['Treasure', contents(s), ...(s.guardians?.length ? [`Guardians: ${s.guardians.length}`] : [])] });
   }
 
   const [ground, b] = layer();
@@ -600,6 +639,14 @@ function mapView(r) {
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.drawImage(ground, 0, 0); g.restore();
     if (layers.Resources) for (const s of groups) badge(g, s.x, s.z, s.kind === 'site' ? 7 : 6, s.icon, FRAME[s.kind]);
     if (layers.Treasures) for (const s of treasures) upright(g, s.x, s.z, () => {
+      const since = now - (s.collected_ms ?? Infinity);
+      if (since > FADE) return;
+      if (since >= 0) { // collected: what it gave, rising and fading
+        const text = `+ ${contents(s)}`, y = -6 - 10 * (since / FADE);
+        g.globalAlpha = Math.min(1, 2 - (2 * since) / FADE); g.font = '600 10px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
+        g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.strokeText(text, 0, y); g.fillStyle = shade.get(s.collected_by) ?? '#7a5600'; g.fillText(text, 0, y); g.globalAlpha = 1;
+        return;
+      }
       g.beginPath(); g.moveTo(0, -5); g.lineTo(5, 0); g.lineTo(0, 5); g.lineTo(-5, 0); g.closePath();
       g.fillStyle = '#f0b51f'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); g.fill(); g.strokeStyle = '#7a5600'; g.lineWidth = 0.7; g.stroke();
     });
@@ -656,7 +703,7 @@ function mapView(r) {
     let best = null, near = Infinity;
     for (const s of spots) {
       const d = Math.hypot(s.x - x, s.z - z) / (s.size * unit);
-      if (d < 1.2 && d <= near && s.from <= now && layers[s.layer ?? (s.lines[0] === 'Treasure' ? 'Treasures' : 'Resources')]) { near = d; best = s; }
+      if (d < 1.2 && d <= near && s.from <= now && now < (s.until ?? Infinity) && layers[s.layer ?? (s.lines[0] === 'Treasure' ? 'Treasures' : 'Resources')]) { near = d; best = s; }
     }
     if (best) tip(e.clientX, e.clientY, ...best.lines); else untip();
   };

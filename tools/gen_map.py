@@ -87,7 +87,12 @@ def main():
         kind = next((k for k, any_of in KINDS if types & any_of), None)
         if kind:
             objects[unit.get("name")] = kind
-    text = json.dumps({"ground": ground, "water": water, "objects": objects}, ensure_ascii=False, separators=(",", ":")).replace('",', '",\n')
+    treasures = {}  # what a treasure other than a resource holds: units, or a technology
+    for t in ElementTree.parse(data / "nuggets.xml").iter("nugget"):
+        units = [u.text for u in t.iterfind("convertunit/unit")] or ([t.findtext("unittype")] if t.findtext("type") == "SpawnUnit" else [])
+        if units or t.findtext("tech"):
+            treasures[t.findtext("name")] = {"units": units} if units else {"tech": t.findtext("tech")}
+    text = json.dumps({"ground": ground, "water": water, "objects": objects, "treasures": treasures}, ensure_ascii=False, separators=(",", ":")).replace('",', '",\n')
     (ROOT / "web/map.json").write_bytes((text + "\n").encode("utf8"))
     print(len(ground), "ground types,", len(set(ground.values())), "images,", len(water), "waters,", {k: sum(v == k for v in objects.values()) for k, _ in KINDS})
 

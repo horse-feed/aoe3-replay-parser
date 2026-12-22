@@ -152,6 +152,15 @@ pub struct Treasure {
     pub guardians: Vec<String>,
     pub x: f64,
     pub z: f64,
+    /// Game time at which it was collected, if seen in the checksums.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collected_ms: Option<u32>,
+    /// Slot of the player whose unit was last sent to it before that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collected_by: Option<u32>,
+    /// Another player sent a unit to it in the last 30 s before that, so `collected_by` can be wrong.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contested: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -251,6 +260,9 @@ pub struct ReplayData {
     pub resigns: Vec<Resign>,
     pub actions: Vec<GameAction>,
     pub recorder_view: RecorderView,
+    /// Time and value of checksum 16, objects, in frames where it is not 0.
+    #[serde(skip)]
+    pub object_checksums: Vec<(u32, u32)>,
     pub starting_state: StartingState,
     /// Game time at which a game resumed from a save starts, else 0. Command
     /// times count from there.

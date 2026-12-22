@@ -394,6 +394,9 @@ fn parse_treasures(
                 .filter_map(|g| by_id.get(g).map(|o| o.name.clone())).collect(),
             x: object.x,
             z: object.z,
+            collected_ms: None,
+            collected_by: None,
+            contested: false,
         });
     }
     Ok(treasures)

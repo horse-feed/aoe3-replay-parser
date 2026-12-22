@@ -114,7 +114,7 @@ pub extern "C" fn summary() {
         }
         s.result = json!({
             "build": r.build_number, "settings": r.settings, "duration_seconds": r.duration_seconds,
-            "resumed_at_ms": r.resumed_at_ms, "warnings": r.warnings, "players": players, "chat": r.chat,
+            "resumed_at_ms": r.resumed_at_ms, "exact_cards": r.files.complete(), "warnings": r.warnings, "players": players, "chat": r.chat,
             "orders": orders, "treasure_orders": treasure_orders, "fights": found.fights, "lost": lost,
             "winner": analysis::detect_winner(&r.players, &r.resigns),
             "map": {

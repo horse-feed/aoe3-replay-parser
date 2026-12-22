@@ -107,9 +107,10 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
 
     // Command stream
     let build: u32 = result.build_number.parse().unwrap_or(0);
-    let files = game_files::GameFiles::read(&data);
+    let mut files = game_files::GameFiles::read(&data);
     if !files.complete() {
-        result.warnings.push("the game's data files were not all found in the replay: names of cards and abilities may be missing".into());
+        files = game_files::GameFiles::old();
+        result.warnings.push("this replay is from a build that did not store the game's data files yet: some shipments may have the name of another card".into());
     }
     let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, dropped_frames) = command::parse_commands(&data, build, &files)?;
     if dropped_frames > 0 {
@@ -191,7 +192,11 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     map_state::find_decks_in_play(&mut result.starting_state.players, &result.players);
     shipment::resolve_shipment_cards(&files, &result.players, &result.starting_state.players, &merged_tech, &mut result.actions);
     for a in result.actions.iter_mut().filter(|a| a.command_id == 1) {
-        let Some(tech) = a.details.get("tech_name").and_then(|v| v.as_str()).and_then(|n| files.technology(n)) else { continue };
+        let Some(name) = a.details.get("tech_name").and_then(|v| v.as_str()).map(str::to_string) else { continue };
+        if let Some(ms) = files.research_ms(&name) {
+            a.details.insert("research_ms".into(), ms.into());
+        }
+        let Some(tech) = files.technology(&name) else { continue };
         if !tech.ages.is_empty() {
             a.details.insert("reaches_ages".into(), tech.ages.clone().into());
         }

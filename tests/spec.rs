@@ -79,6 +79,43 @@ fn stance_payload_depends_on_the_build() {
     }
 }
 
+/// Payload sizes on both sides of each change in old builds, with order_type 0.
+#[test]
+fn old_payloads_are_shorter() {
+    let spec = spec();
+    for (id, build, size) in [
+        (0, 174943, 24), (0, 178653, 32), (2, 152776, 14), (2, 154583, 15), (2, 201696, 15), (2, 205665, 16),
+        (12, 136097, 36), (12, 149565, 37), (23, 151394, 5), (23, 161253, 6),
+        (61, 161253, 4), (61, 169326, 8), (63, 151394, 12), (63, 154583, 16),
+    ] {
+        let layout = &spec["commands"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()["payload"];
+        let mut known = Map::new();
+        known.insert("order_type".into(), 0.into());
+        let mut r = Reader { data: &[0; 40], pos: 0 };
+        record(&spec, layout, &mut r, build, known).unwrap();
+        assert_eq!(r.pos, size, "command {id} in build {build}");
+    }
+}
+
+/// A build between two known ones: the bytes after the payload decide its size.
+#[test]
+fn unknown_old_builds_are_told_apart_by_the_bytes() {
+    let spec = spec();
+    for (id, build, gap) in [(0, 174943, 176000), (0, 178653, 176000), (2, 152776, 153500), (2, 154583, 153500),
+        (2, 201696, 203000), (2, 205665, 203000), (12, 136097, 140000), (12, 149565, 140000), (23, 151394, 155000),
+        (23, 161253, 153000), (61, 161253, 165000), (61, 169326, 165000), (63, 151394, 152776), (63, 154583, 152776)] {
+        let command = spec["commands"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap();
+        let example = command["examples"].as_array().unwrap().iter().find(|e| e["build"] == build);
+        let bytes = unhex(example.unwrap_or_else(|| panic!("no example of {id} from {build}"))["bytes"].as_str().unwrap());
+        let mut last_in_frame = bytes.clone();
+        last_in_frame.extend([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 25]);
+        let followed = [bytes.clone(), bytes.clone()].concat();
+        for data in [last_in_frame, followed] {
+            assert_eq!(parse_command(&data, gap).unwrap().1, bytes.len(), "command {id} of {build} read as {gap}");
+        }
+    }
+}
+
 /// Every payload field has a row in the readable spec, under its command.
 #[test]
 fn readable_spec_has_every_field() {
@@ -98,13 +135,13 @@ fn readable_spec_has_every_field() {
 /// Without this, one that decodes correctly can be missing from the page unnoticed.
 #[test]
 fn every_command_is_shown_or_left_out_on_purpose() {
-    const LEFT_OUT: [(u32, &str); 26] = [
+    const LEFT_OUT: [(u32, &str); 25] = [
         (0, "unit control, on the map"), (67, "unit control, on the map"), (9, "unit control"), (12, "unit control"), (18, "unit control"),
-        (25, "unit control"), (35, "unit control"), (37, "unit control, used to find losses"), (53, "unit control"), (62, "unit control"),
+        (25, "unit control"), (35, "unit control"), (37, "unit control, used to find losses"), (53, "unit control"), (62, "its result is command 63"),
         (4, "where new units go"), (61, "where shipments go"), (34, "called and ended with the same command"),
         (7, "nothing tells what was deleted"), (14, "cancelled shipments are marked; the rest is unit control"),
         (16, "in the list of resignations"), (23, "changes a wall already built"), (41, "no order"), (44, "not in real matches"),
-        (46, "changes a queue, not what is in it"), (58, "a setting of a building"), (63, "an effect, not an order"),
+        (46, "mostly cancels an item in a queue, but not which one"), (58, "a setting of a building"),
         (66, "picks the deck, which is shown"), (72, "an effect, not an order"), (73, "a setting of a building"),
         (78, "pays for a building already listed"),
     ];

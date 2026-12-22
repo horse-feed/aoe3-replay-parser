@@ -151,7 +151,8 @@ function confirm(r, player, researches, shipments) {
   for (const m of r.said) {
     if (m.to_id !== player.slot_id) continue;
     const text = spaced(m.text), research = t.research[inside(text, t.done)] ?? [], sent = [...t.cards[text] ?? [], ...t.shipments[inside(text, t.shipped)] ?? []];
-    const done = researches.filter((o) => !o.done && o.time <= m.time && research.includes(o.name)).at(-1);
+    // Of several orders, the one that fits the usual time best; the others had no effect.
+    const off = (o) => Math.abs(m.time - o.time - (o.takes ?? 30000)), done = researches.filter((o) => !o.done && o.time <= m.time && research.includes(o.name)).sort((a, b) => off(a) - off(b))[0];
     if (done) done.done = m.time; else if (sent.length) cards.push([m.time, sent]);
   }
   const open = shipments.filter((o) => !o.cancelled), exact = (o, time) => Math.abs(time - o.time - 40000) <= 300;
@@ -160,9 +161,10 @@ function confirm(r, player, researches, shipments) {
     if (o) o.done = time;
     return !o;
   });
-  // The message is right where it names another card than the deck gave for an order exactly 40 s before.
+  // Without the game's data files in the replay, a card can have the wrong name. Then the message 40 s after the order is right.
+  // With them, only a card of an unknown deck gets its name this way.
   for (const [time, sent] of rest) {
-    const fit = open.filter((o) => !o.done && exact(o, time));
+    const fit = open.filter((o) => !o.done && exact(o, time) && (!r.exact_cards || /^(federal )?card #/.test(o.card)));
     if (fit.length !== 1) continue;
     // Several civilizations can have a card of this name: take the one from this player's decks.
     const own = sent.filter((c) => c.toLowerCase() in player.card_facts), names = new Set((own.length ? own : sent).map((c) => english('techs', c)));
@@ -248,15 +250,20 @@ function prepare(r) {
     const techs = new Map();
     for (const o of s.researches) {
       if (isAge.has(o.tech_name)) continue;
-      const known = techs.get(o.tech_name);
-      if (known) known.orders += 1; else techs.set(o.tech_name, { time: o.time, name: o.tech_name, text: english('techs', o.tech_name), orders: 1 });
+      const list = techs.get(o.tech_name) ?? [], last = list.at(-1);
+      if (!list.length) techs.set(o.tech_name, list);
+      if (last && o.time - last.until < 5000) last.until = o.time;
+      else list.push({ time: o.time, until: o.time, name: o.tech_name, text: english('techs', o.tech_name), takes: o.research_ms });
     }
-    p.techs = [...techs.values()];
+    p.techs = [...techs.values()].flat();
     // A revolution that leads to no age has its own message, as research has.
     confirm(r, p, [...p.techs, ...p.ageOrders.filter((o) => !o.done)], p.cards);
+    // Orders that had no effect are left out if another was carried out; if none is known to be, the first counts.
+    p.techs = [...techs.values()].flatMap((list) => (list.some((o) => o.done) ? list.filter((o) => o.done) : list.slice(0, 1)));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
     p.trades.push(...s.livestock_sales.map((o) => ({ time: o.time, text: `Sell livestock for ${o.resource}`, livestock: true })));
-    p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o) ?? o.order, count: 1 }));
+    p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o) ?? o.order, count: 1, sure: o.order === 'ransom_confirm' }));
+    p.called = s.called_units.map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), sure: true }));
     p.treasures = r.map.treasures.filter((t) => t.collected_by === p.slot_id).map((t) => ({
       time: t.collected_ms, text: contents(t), treasure: t, contested: t.contested,
     }));
@@ -266,7 +273,7 @@ function prepare(r) {
       ...p.units.map((o) => ({ ...o, kind: 'Unit' })), ...p.buildings.map((o) => ({ ...o, kind: 'Building' })),
       ...p.techs.map((o) => ({ ...o, kind: 'Research' })), ...p.cards.map((o) => ({ ...o, kind: 'Shipment' })),
       ...p.ageOrders.map((o) => ({ ...o, kind: 'Age-up' })), ...p.trades.map((o) => ({ ...o, kind: 'Market', count: 1 })),
-      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
+      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.called.map((o) => ({ ...o, kind: 'Called up' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
     ].sort((a, b) => a.time - b.time);
   }
   r.events = events(r);
@@ -282,7 +289,7 @@ function events(r) {
       if (o.count && last?.kind === o.kind && last.text === o.text && last.placed === o.placed && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
     for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
-      : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
+      : { time: o.time, player: p, kind: o.kind === 'Called up' ? o.kind : `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.sure ? '' : o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
   for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: `Until ${clock(f.end)}: ${f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', ')}`, basis: '' });
@@ -305,8 +312,14 @@ function events(r) {
 
 // ---- overview ---------------------------------------------------------------
 
+/** The English name, made from that of the map's file. The recorded name is in the host's language, or that of a list of maps. */
+function mapName(s) {
+  const file = s.map_file === 'unknown' ? '' : s.map_file, known = { euBalkans: 'Balkan Mountains' };
+  return known[file] ?? ((file || s.map_name || s.map_set.replace(/\.xs$/i, '')).replace(/^(eu|af)(?=[A-Z])/, '').replace(/Dry$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/(^| )[a-z]/g, (c) => c.toUpperCase()) || 'Unknown');
+}
+
 function facts(r) {
-  const s = r.settings, map = s.map_name || s.map_set.replace(/\.xs$/i, '') || 'Unknown';
+  const s = r.settings, map = mapName(s);
   const list = [], fact = (name, value) => { if (value || value === 0) list.push([name, String(value)]); };
   const teams = new Map();
   for (const p of r.players) teams.set(p.team_id, (teams.get(p.team_id) ?? 0) + 1);
@@ -492,7 +505,7 @@ function decks(p) {
 /** The picture of what was ordered, or an empty cell. Trades have none. */
 function icon(p, o) {
   if (o.kind === 'Treasure') return el('img', { src: 'gui/treasure.webp', alt: '', width: 26, height: 26 });
-  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' ? 'units' : 'techs']?.[o.name];
+  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Called up' ? 'units' : 'techs']?.[o.name];
   return card || small ? el('img', { src: card || `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
@@ -509,12 +522,12 @@ function owned(r, p) {
 }
 
 function buildOrders(r) {
-  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', Other: 'Other' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
+  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', 'Called up': 'Called up', Other: 'Other' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
   let limit = 10;
   const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `${o.text} reached`)) : order(p, o));
   /** Whether it is known that this happened, and by whom. */
-  const certain = (o) => Boolean(o.placed || o.done || o.cancelled || (o.treasure && !o.contested));
+  const certain = (o) => Boolean(o.sure || o.placed || o.done || o.cancelled || (o.treasure && !o.contested));
   const doubt = { Unit: 'whether the unit was trained', Building: 'whether the building was placed', Research: 'whether it was finished', 'Age-up': 'whether it was finished', Shipment: 'whether it arrived', Market: 'whether the trade went through', Other: 'whether it succeeded' }, sale = 'whether the animal was sold';
   const name = (o) => {
     const node = el('span', { className: o.cancelled ? 'off' : certain(o) ? '' : 'doubt' }, o.treasure ? gain(o.treasure) : o.text);

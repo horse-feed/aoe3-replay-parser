@@ -14,42 +14,96 @@ Contents: [1 Versions](#1-versions) · [2 File container](#2-file-container) · 
 ## 1. Versions
 
 The game is patched often and the format changes with it. **The build number is what counts**: it is stored in every
-replay (section 3.1), for example `AoE3DE_s.exe 608630`. `rec_format_version` has been 5 in every replay seen, across all the changes below.
+replay (section 3.1), for example `AoE3DE_s.exe 608630`.
+`rec_format_version` is 4 up to build 207050 and 5 from 208935 on, and says nothing about the other changes below.
 
 ### 1.1 What this spec was checked against
 
 | Build | Replays | Recorded | What was checked |
 |---|---|---|---|
+| 132601 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 132912 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 134624 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 135159 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 136097 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 145897 | 1 | 2020 to 2021-02 | Layout; names from the tables in the replay |
+| 149565 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 151394 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 152776 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 154583 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 155704 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 158402 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 158884 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 160787 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 161253 | 2 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 169326 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 170418 | 3 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 174943 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 178653 | 2 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 181902 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 185617 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 187932 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 192285 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 194071 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 194799 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 197298 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 199293 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 201020 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 201696 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 205665 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
+| 207050 | 1 | 2020 to 2022 | Layout; names from the tables in the replay |
 | 208935 | 1 | 2022-08 | Layout; names from the tables in the replay |
 | 214822 | 2 | 2022-08 to 2022-09 | Layout; names from the tables in the replay |
+| 224493 | 1 | 2022-10 | Layout; names from the tables in the replay |
 | 226593 | 4 | 2022-10 to 2023-01 | Layout; names from the tables in the replay |
 | 234693 | 4 | 2023-01 to 2023-02 | Layout; names from the tables in the replay |
+| 254934 | 1 | 2023-02 to 2023-06 | Layout; names from the tables in the replay |
 | 270052 | 10 | 2023-06 | Layout; names from the tables in the replay |
 | 305820 | 8 | 2023-10 | Layout; names from the tables in the replay |
 | 357687 | 3 | 2023-11 to 2024-01 | Layout; names from the tables in the replay |
 | 386756 | 197 | 2024-02 to 2026-04 | Layout and meaning, plus about 60 controlled test games |
-| 608482 | 1 | 2026-10 | Studied earlier; no longer available for the automatic test |
+| 608133 | 5 | 2026-09 | Layout. One full game; four ended at once |
+| 608482 | 4 | 2026-10 to 2026-11 | Layout; names from the files in the replay |
 | 608630 | 11 | 2026-11 to 2026-12 | Layout and meaning, controlled test games |
 
-For 208935, 214822, 226593 and 357687 the dates are those of the upload to a replay site.
+"2020 to 2022" is between the release of the game in October 2020 and build 208935; the replays do not say when they were recorded.
+For 254934 the date is between those of the builds next to it. For 208935, 214822, 226593 and 357687 the dates are those of the upload to a replay site.
 
 "Layout" means that every byte of the command stream was decoded from the JSON file alone, with no gaps, and that every
 command agreed with the parser. Statements here without a build hold for all builds in this table.
 
-**Builds before 208935 (August 2022) store some commands differently.** Replays from 132601 to 207050 were tried and
-could not be decoded completely.
+No replay from before 132601 has been seen, nor from the builds between those listed.
 
-No replay from builds 386757 to 608481 has been seen; 386756 was still in use on 2026-04-21. A change listed for 608482 may have come in anywhere in that gap.
+No replay from builds 386757 to 608132 has been seen; 386756 was still in use on 2026-04-21. A change listed for 608482 may have come in anywhere in that gap.
 
 ### 1.2 Layout changes
 
 | First seen | Last build without it | Command | Change |
 |---|---|---|---|
+| 149565 | 136097 | 12 `ability` | A u8 was added at the end if `order_type` is 0: 36 to 37 bytes |
+| 154583 | 152776 | 2 `train` | `federal_card` was added at the end if `order_type` is 0 or 2: 14 to 15 bytes |
+| 154583 | 151394 | 63 `triggered_spawn` | `modifier_id` was added: 12 to 16 bytes |
+| 155704 | 151394 | 23 `wall_to_gate_transform` | `extra_flag` was added: 5 to 6 bytes |
+| 169326 | 161253 | 61 `set_shipment_point` | `shipment_type` was added: 4 to 8 bytes |
+| 178653 | 174943 | 0 `move` | Two i32 -1 were added at the end: 24 to 32 bytes |
+| 205665 | 201696 | 2 `train` | A second u8 was added at the end if `order_type` is 0 or 2: 15 to 16 bytes |
+| 208935 | 207050 | Chat messages | A u8 was added at the end, together with `rec_format_version` 5 |
 | 608482 | 386756 | 2 `train` | A u32 0xFFFFFFFF was added at the end of the payload |
 | 608482 | 386756 | 53 `set_stance` | The payload grew from 8 to 12 bytes, with the unit type at offset 4 |
 
 For a build in the gap, look at the bytes: every command starts with 01, so FF FF FF FF after a `train` belongs to it. For
 `set_stance`, take 12 bytes only if a plausible command starts at +12 and not at +8.
+The same works for the older changes: take the size after which another command starts or the frame ends.
+A build is "without" a change only if its replays contain the command: 152776 has no `triggered_spawn` and 152776 to 160787 no
+`wall_to_gate_transform`.
+
+The setup and world state changed as well:
+
+| First seen | Last build without it | Place | Change |
+|---|---|---|---|
+| 154583 | 152776 | Decks, 3.3 | Version 5 instead of 4, with one more u8 |
+| 154583 | 152776 | Tech status, 3.6 | An entry ends with 34 bytes instead of 33 |
+| 169326 | 161253 | Resource lists, 3.6 | A ninth resource, influence |
 
 ### 1.3 Ids that change meaning
 
@@ -94,7 +148,7 @@ This part is only partly decoded, so the parser searches for markers rather than
 
 | Offset | Type | Description |
 |---|---|---|
-| 0 | u32 | `rec_format_version`, 5 in every replay seen. The parser also accepts 3 and 4, untested |
+| 0 | u32 | `rec_format_version`, 4 up to build 207050, 5 from 208935 on. The parser also accepts 3, untested |
 | 4 | u32 | Game time in ms at which a game resumed from a save starts, else 0 |
 | 30 | u8 | Slot of the player whose view was recorded |
 | 0x111 | u32 + UTF-16 | Length and text of the version: exe name, then build number. At 0x10B if `rec_format_version` is 3 |
@@ -106,8 +160,8 @@ rules and all players. **Single-player recordings have no such list**; their pla
 
 ### 3.3 Decks
 
-Marker `00 00 00 44 6B` (`Dk`), then 05. Per deck: u32 id, name (u32 length, UTF-16), u32 game id, u8 is default, u32 card count, and that
-many u32 tech ids.
+Marker `00 00 00 44 6B` (`Dk`), u32 size, u32 version. Per deck: u32 id, name (u32 length, UTF-16), u32 game id, u8 is default, in version 5 one
+more u8, u32 card count, and that many u32 tech ids. The version is 4 up to build 152776 and 5 from 154583 on.
 
 ### 3.4 Teams
 
@@ -118,7 +172,27 @@ Marker `54 45` (`TE`) with a 12 at offset 6. Per team: u32 id, name, and the mem
 Every replay stores the unit and tech names of its own build, in id order: u32 length, then the name, repeated. Find the tables by a known run of names: `Settler`
 followed by `Pikeman` for units, `HuntingDogs` for techs, then walk back to the start. This makes `proto_id` and `tech_id` safe across builds.
 
-### 3.6 World state
+### 3.6 Game data files
+
+Every replay also contains the data files that the game was played with: `techtree`, `proto`, `civs`, `homecity` (one for each civ), `abilities`, `powers`,
+`protounitcommands`, `politicians`, `nuggetmanager`, `battles`, `traderoutes` and about 400 `tactics`. All replays from build 201020 on have them; those up to 199293 do not. They are the surest source for
+every id that changes between builds, and for facts such as the age and amount of a card. Even replays of one build can differ: the game's data is patched without a new build number.
+
+Each file is a binary XML document:
+
+| Bytes | Meaning |
+|---|---|
+| `58 31` | "X1" |
+| u32 | Length of the rest |
+| `58 52`, u32 4, u32 8 | "XR" and version |
+| strings | Element names: u32 count, then u32 length in characters and UTF-16LE text for each |
+| strings | Attribute names, in the same form |
+| node | The root element |
+
+A node is `58 4e` ("XN"), u32 length, its text (string), u32 element name, u32 line in the original file, u32 count of attributes with (u32 name, string value) for each,
+and u32 count of child nodes, which follow. The name of the root element tells which file it is; for a home city, its child `civ` tells whose.
+
+### 3.7 World state
 
 The world state fills the space between the embedded game data files and the command stream. It is made of chunks:
 a two-letter tag, a u32 body size, then the body. u32 at file offset 4 is the game time in ms at which a game
@@ -152,7 +226,7 @@ outside a round map. 96% of the trees and mines in a test game stand within 0.2 
 | `P3` | u32 a, u32 age, 8 bytes, (4 more bytes if a is 1: seen only in the game resumed in age 2), u32 population, u32 population cap; then unit type groups, units owned by type, objects seen, map areas (`AR`), control groups (`SelectionArmy-0` to `9`) and, in resumed games, statistics every 5 s (`tS`, u32 time in ms at offset 4). None of these are in the output |
 | `P4` | Home city. Runs of `cd` chunks (u32 version, u32 card tech id, ...) list each stored deck; a deck already in play is listed once more. Seen in resumed games and for one player who never chose a deck. Players can store identical decks, so compare the counts |
 | `P5` | AI script memory, up to 6 MB (not decoded) |
-| `P6` | At offset 108: u32 9, then f32 coin, wood, food, fame, skill points, XP, shipments, export, influence, and their sum. Names of fame and skill points are guesses; the fifth is nonzero in many games |
+| `P6` | At offset 76: u32 count and that many u32 (5 up to build 136097, 6 in 149565 to 187932, 7 from 192285 on; not decoded). Then u32 9, then f32 coin, wood, food, fame, skill points, XP, shipments, export, influence, and their sum. Names of fame and skill points are guesses; the fifth is nonzero in many games. Up to build 161253 the count is 8 and influence is missing |
 | `P7` | At offset 119: f32 handicap, a multiplier on what the player gathers. `aiSetup.xs` sets 0.3 for the easiest AI and 1.3 for the hardest, the only values seen besides 1.0. The rest is constant or a clock |
 | `P8` | Not decoded. Wall and hero names |
 | `P9` | f32 total XP at the last shipment, f32 total XP at the next one (current XP lies between them for all 384 players). The rest is not decoded and nearly the same in every game |
@@ -161,7 +235,8 @@ outside a round map. 96% of the trees and mines in a test game stand within 0.2 
 u32 tech count, one slot per tech, u32 building count and per building u8, u32 id, u32 count + u32 tech ids; one byte
 separates the players. A slot is a u8, 0 for a tech unchanged from the tech tree, else followed by u32 tech id, u32
 version and the entry. Version 9 wraps the entry in a `TN` chunk; versions 8 and 9 start it with u8 and an `EM` chunk.
-The last 94 bytes are the same in all: u32 16, u32 flags, 12 bytes, u32 9, nine f32 costs in the order of `P6`, 34 bytes.
+The rest is the same in all: u32 size of the next part (8, 12 or 16), which starts with u32 flags; u32 9 and nine f32 costs in the order of
+`P6` (8 and eight up to build 161253); 34 bytes (33 up to build 152776).
 Flag 0x01 is available, 0x02 researched. Of 1,837 first orders of a tech, none was for one already researched. 4,549 of 4,561 costs equal
 `techtreey.xml`; the other 12 look like balance patches.
 
@@ -307,9 +382,9 @@ Fields named `unknown_N` have no known meaning; N is the offset. "Always" means 
 
 Move or act on an entity. Also sent, as a copy, right after set_gather_point with gather_point 0.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
-**Payload:** 32 bytes
+**Payload:** 32 bytes, 24 up to build 174943
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
@@ -319,8 +394,8 @@ Move or act on an entity. Also sent, as a copy, right after set_gather_point wit
 | 12 | f32 | `y` |  |
 | 16 | f32 | `z` |  |
 | 20 | f32 | `unknown_20` | Always 1.0 |
-| 24 | i32 | `unknown_24` | Always -1 |
-| 28 | i32 | `unknown_28` | Always -1 |
+| 24 | i32 | `unknown_24` | Always -1. From build 178653 on |
+| 28 | i32 | `unknown_28` | Always -1. From build 178653 on |
 
 | Order flag | Meaning |
 |---|---|
@@ -338,7 +413,7 @@ Move or act on an entity. Also sent, as a copy, right after set_gather_point wit
 
 Research a tech. Includes age-ups, politicians and revolutions.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 4 bytes
 
@@ -352,9 +427,9 @@ Research a tech. Includes age-ups, politicians and revolutions.
 
 Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
-**Payload:** 14 bytes, +2 only if `order_type` is 0 or 2, +4 only if the next bytes are FF FF FF FF
+**Payload:** 14 bytes, +2 only if `order_type` is 0 or 2 (+1 in builds 154583 to 201696, nothing before), +4 only if the next bytes are FF FF FF FF
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
@@ -363,14 +438,16 @@ Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
 | 8 | u8 | `unknown_8` | Always 255 |
 | 9 | u8 | `count` | Units ordered by this click: 1, or 5 with shift held |
 | 10 | u32 | `unknown_10` | Always 0xFFFFFFFF |
-| 14 | u16 | `federal_card` | Only if `order_type` is 0 or 2. 1 = card_index counts within the cards added by federal states (United States, Mexicans), not the deck |
+| 14 | u8 | `federal_card` | Only if `order_type` is 0 or 2, from build 154583 on. 1 = card_index counts within the cards added by federal states (United States, Mexicans), not the deck |
+| 15 | u8 | `unknown_15` | Only if `order_type` is 0 or 2, from build 205665 on. 1 in 6 shipments of Italians with card_index 7 or 8 (builds 208935, 270052 and 386756), else 0 |
 | next | u32 | `trailer` | Only if the next bytes are FF FF FF FF. Present in builds 608482 and later. The first build that has it is unknown, so test for the bytes: another command would start with 01 |
 
 - `proto_id` 0xFFFFFFFF is a shipment being **sent**. "X Shipment has arrived" follows 40 s later at normal speed.
-- `card_index` counts from 0 through the deck chosen by command 66, sorted by card age, then by position in the civ's
-  home city file, which is the order on screen. 356 of 384 names match the arrival message exactly and about 16 more
-  are renamed cards. Weak spots: Mexicans, and builds from 2023. AI players have no stored deck.
-- The home city files are part of the game and change: card order differs for 13 of 22 civs between 386756 and 608630.
+- `card_index` counts from 0 through the deck chosen by command 66, sorted by card age, then by position in the civ's home city file, which is
+  the order on screen. The file in the replay itself has the right order (section 3.6): of 2,204 names checked against the arrival message, all but
+  the 17 of cards that the game announces under another name match. AI players have no deck of their own.
+- **Replays up to 199293** do not contain the home city files. With those of 201696, 163 of 168 names match the arrival message.
+- With several shipments under way, each arrives 40 s after the one before, not 40 s after its order.
 - `federal_card`: that list grows with the `AddHomeCityCard` effects of each state or Mexican revolution, in order of
   research. All 7 uses with an arrival message match.
 
@@ -378,7 +455,7 @@ Train units, or send a home city shipment when proto_id is 0xFFFFFFFF.
 
 Place a building.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 44 bytes
 
@@ -402,7 +479,7 @@ Place a building.
 
 Set where a building sends what it makes.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 25 bytes
 
@@ -437,7 +514,7 @@ Never seen in a replay. The size comes from an older community parser.
 
 Delete the selected units or building.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** 29 of the 40 builds tested, from 132912 to 608630; the JSON file lists them
 
 **Payload:** 1 bytes
 
@@ -449,7 +526,7 @@ Delete the selected units or building.
 
 Stop.
 
-**Seen in builds:** 234693, 270052, 305820, 386756, 608630
+**Seen in builds:** 12 of the 40 builds tested, from 134624 to 608630; the JSON file lists them
 
 **Payload:** none
 
@@ -457,9 +534,9 @@ Stop.
 
 Use an ability.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
-**Payload:** 36 bytes, +1 only if `order_type` is 0
+**Payload:** 36 bytes, +1 only if `order_type` is 0 and from build 149565 on
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
@@ -472,18 +549,19 @@ Use an ability.
 | 24 | f32 | `z_copy` |  |
 | 28 | u32 | `target_entity_id` | 0xFFFFFFFF = none |
 | 32 | u32 | `power_id` | Position in powers.xml; set only by AI players, else 0xFFFFFFFF |
-| 36 | u8 | `unknown_36` | Only if `order_type` is 0. Always 0 or 1 |
+| 36 | u8 | `unknown_36` | Only if `order_type` is 0, from build 149565 on. Always 0 or 1 |
 
 - `command_index` is the position of the `<ability>` element in `abilities/abilities.xml`, counted from 0 through the
   whole file. The element around it names the unit.
-- **By build:** checked against ability messages in chat for 386756 and 608630. In 208935 to 357687, indices
-  up to 133 agree with 386756; later ones drift, and the parser leaves them unnamed.
+- **By build:** checked against ability messages in chat for 386756 and 608630. In 178653 to 357687, indices
+  up to 133 agree with 386756; later ones drift, and the parser leaves them unnamed. Up to 174943 the list is another one
+  and no index is named: 91 belongs to the Explorer up to 158884.
 
 ### Cmd 13 — `market_trade` — CONFIRMED
 
 Buy or sell at the market.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested except 132601, 136097
 
 **Payload:** 12 bytes
 
@@ -497,7 +575,7 @@ Buy or sell at the market.
 
 Cancel a shipment, or eject garrisoned units. It has no payload: the three words come early in the prefix.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** none
 
@@ -515,7 +593,7 @@ Cancel a shipment, or eject garrisoned units. It has no payload: the three words
 
 Resign.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 13 bytes
 
@@ -529,7 +607,7 @@ Resign.
 
 Garrison the selected units.
 
-**Seen in builds:** 386756, 608630
+**Seen in builds:** 169326, 305820, 357687, 386756, 608630
 
 **Payload:** 4 bytes
 
@@ -558,19 +636,20 @@ Send resources to another player.
 
 ### Cmd 23 — `wall_to_gate_transform` — CONFIRMED
 
-Turn a wall section into a gate.
+Turn a wall section into a gate, or another building into another type.
 
-**Seen in builds:** 234693, 270052, 305820, 357687, 386756, 608630
+**Seen in builds:** 18 builds, from 151394 to 608630; the JSON file lists them
 
-**Payload:** 6 bytes
+**Payload:** 6 bytes, 5 in build 151394
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `target_proto_id` | Always 482 |
+| 0 | u32 | `target_proto_id` | The new type: 482 or 2663 |
 | 4 | u8 | `transform_flag` | Always 1 |
-| 5 | u8 | `extra_flag` | Always 1 |
+| 5 | u8 | `extra_flag` | Always 1. Missing in 151394, there from 155704 on |
 
 - 482 is `CWallGate`. Its number depends on the build in principle; it is 482 in 386756 and 608630.
+- The command is more general than its name: in 608482 it also turned a building of an Ethiopian player into 2663, `deMountainChapel`.
 
 ### Cmd 24 — `unknown_24` — UNSEEN
 
@@ -586,7 +665,7 @@ Never seen in a replay. The size comes from an older community parser.
 
 Switch a building or unit mode: ceremonies, shrines, factories and the like.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** 29 of the 40 builds tested, from 135159 to 608630; the JSON file lists them
 
 **Payload:** 6 bytes
 
@@ -614,7 +693,7 @@ Never seen in a replay. The size comes from an older community parser. In parser
 
 Ring the town bell.
 
-**Seen in builds:** 270052, 305820, 357687, 386756, 608630
+**Seen in builds:** 154583, 192285, 270052, 305820, 357687, 386756, 608630
 
 **Payload:** none
 
@@ -627,7 +706,7 @@ Ring the town bell.
 
 Turn on auto-scouting.
 
-**Seen in builds:** 386756, 608630
+**Seen in builds:** 194071, 386756, 608630
 
 **Payload:** 4 bytes
 
@@ -639,7 +718,7 @@ Turn on auto-scouting.
 
 Add a unit to a control group (one command per unit), or take units out. The game sends the removal by itself when a unit dies. Recalling a group sends nothing.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 5 bytes
 
@@ -779,7 +858,7 @@ A cheat code was entered. Single player only.
 
 Cancel a queued item or toggle autoqueue, at the selected building.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 8 bytes
 
@@ -795,7 +874,7 @@ Cancel a queued item or toggle autoqueue, at the selected building.
 
 The ransom of an explorer went through. Follows trigger_ability 54.
 
-**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630
+**Seen in builds:** 18 of the 40 builds tested, from 154583 to 608630; the JSON file lists them
 
 **Payload:** 9 bytes
 
@@ -812,7 +891,7 @@ The ransom of an explorer went through. Follows trigger_ability 54.
 
 Set the stance or formation of units.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested except 136097, 152776, 155704
 
 **Payload:** 8 bytes in builds up to 386756, 12 bytes in builds from 608482
 
@@ -831,7 +910,7 @@ Set the stance or formation of units.
 
 Choose what a trade route Trading Post receives.
 
-**Seen in builds:** 226593, 234693, 270052, 357687, 386756, 608630
+**Seen in builds:** 18 of the 40 builds tested, from 132912 to 608630; the JSON file lists them
 
 **Payload:** 12 bytes
 
@@ -849,7 +928,7 @@ Choose what a trade route Trading Post receives.
 
 Turn on auto-repair. The game turns it off without a command.
 
-**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630
+**Seen in builds:** 20 of the 40 builds tested, from 149565 to 608630; the JSON file lists them
 
 **Payload:** 4 bytes
 
@@ -864,20 +943,20 @@ Turn on auto-repair. The game turns it off without a command.
 
 Set where shipments arrive.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested except 152776, 155704, 174943, 194799, 205665, 207050
 
-**Payload:** 8 bytes
+**Payload:** 8 bytes, 4 up to build 161253
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
 | 0 | u32 | `entity_id` | The building |
-| 4 | u32 | `shipment_type` | See `shipment_type`, section 8 |
+| 4 | u32 | `shipment_type` | See `shipment_type`, section 8. From build 169326 on |
 
 ### Cmd 62 — `trigger_ability` — CONFIRMED
 
 Use a building ability such as ransom or levy.
 
-**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756, 608630
+**Seen in builds:** all 40 builds tested except 136097, 152776, 169326, 174943, 201020, 208935
 
 **Payload:** 4 bytes
 
@@ -903,16 +982,16 @@ Use a building ability such as ransom or levy.
 
 What a trigger_ability produced.
 
-**Seen in builds:** 214822, 226593, 234693, 270052, 305820, 357687, 386756
+**Seen in builds:** 32 of the 40 builds tested, from 132601 to 386756; the JSON file lists them
 
-**Payload:** 16 bytes
+**Payload:** 16 bytes, 12 up to build 151394
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
 | 0 | u32 | `proto_id` |  |
 | 4 | u32 | `entity_id` | Usually the building that did it |
 | 8 | u32 | `civ_group` | 1 United States, 4 Asian, 5 Hausa, 6 European |
-| 12 | u32 | `modifier_id` | The ability_id behind it |
+| 12 | u32 | `modifier_id` | The ability_id behind it. From build 154583 on |
 
 - `civ_group` 12 was seen once, for Portuguese.
 
@@ -941,7 +1020,7 @@ Never seen in a replay. The size comes from an older community parser.
 
 Choose a home city deck.
 
-**Seen in builds:** all nine builds tested
+**Seen in builds:** all 40 builds tested
 
 **Payload:** 8 bytes
 
@@ -954,7 +1033,7 @@ Choose a home city deck.
 
 Send all military units to a place, whatever is selected: the "Move all Military" hotkey.
 
-**Seen in builds:** 214822, 234693, 270052, 305820, 357687, 386756, 608630
+**Seen in builds:** 11 of the 40 builds tested, from 154583 to 608630; the JSON file lists them
 
 **Payload:** 12 bytes
 
@@ -971,7 +1050,7 @@ Send all military units to a place, whatever is selected: the "Move all Military
 
 Sell the selected animal, at a livestock market or elsewhere. One animal is selected in all 266 orders seen. The amount is not in the file.
 
-**Seen in builds:** 214822, 270052, 305820, 386756
+**Seen in builds:** 169326, 181902, 194799, 201020, 214822, 270052, 305820, 386756
 
 **Payload:** 4 bytes
 
@@ -983,7 +1062,7 @@ Sell the selected animal, at a livestock market or elsewhere. One animal is sele
 
 Two in a row follow the Chaos ability of Hausa and Ethiopians.
 
-**Seen in builds:** 214822, 270052, 305820, 386756
+**Seen in builds:** 169326, 181902, 194799, 201020, 214822, 270052, 305820, 386756
 
 **Payload:** 16 bytes
 
@@ -1011,7 +1090,7 @@ Switch the selected building between gathering and garrisoning its gatherers, su
 
 Pay for the selected foundation, placed for free by an Architect, so that villagers can build it.
 
-**Seen in builds:** 208935, 305820, 386756, 608630
+**Seen in builds:** 208935, 270052, 305820, 386756, 608630
 
 **Payload:** none
 
@@ -1021,7 +1100,7 @@ Pay for the selected foundation, placed for free by an Architect, so that villag
 
 Build a Trading Post without the explorer.
 
-**Seen in builds:** 226593, 234693, 270052, 357687, 386756
+**Seen in builds:** 226593, 234693, 254934, 270052, 305820, 357687, 386756
 
 **Payload:** none
 
@@ -1029,7 +1108,7 @@ Build a Trading Post without the explorer.
 
 Deposit resources in the Lombards. One click deposits 250; 300 in 2022.
 
-**Seen in builds:** 208935, 305820, 386756, 608630
+**Seen in builds:** 208935, 270052, 305820, 386756, 608630
 
 **Payload:** 8 bytes
 
@@ -1069,7 +1148,7 @@ Ids are positions in `civs.xml`, counted from 1. Up to 45 they are the same in a
 | 5 | Dutch |
 | 6 | Russians |
 | 7 | Germans |
-| 8 | Ottoman |
+| 8 | Ottomans |
 | 15 | Haudenosaunee |
 | 16 | Lakota |
 | 17 | Aztecs |

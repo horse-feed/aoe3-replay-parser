@@ -105,8 +105,10 @@ fn seen_values(spec: &Value, c: &Map<String, Value>) -> Result<(), String> {
 fn check(spec: &Value, path: &Path, examples: &Mutex<BTreeMap<(u32, u64), Value>>) -> Result<(String, usize, usize), String> {
     let file = std::fs::read(path).map_err(|e| e.to_string())?;
     let r: ReplayData = parse_bytes(&file).map_err(|e| e.to_string())?;
-    if !r.warnings.is_empty() {
-        return Err(format!("{:?}", r.warnings));
+    // Old builds always get the warning about card names. It says nothing about the commands, which are compared here.
+    let warnings: Vec<_> = r.warnings.iter().filter(|w| !w.contains("did not store the game's data files")).collect();
+    if !warnings.is_empty() {
+        return Err(format!("{warnings:?}"));
     }
     if r.players.is_empty() || r.starting_state.objects.is_empty() {
         return Err("no players or no starting map".into());

@@ -1,7 +1,7 @@
 use crate::binary::{search, Reader};
 use crate::types::{Deck, Player};
 
-fn find_deck(data: &[u8], start: usize) -> Option<usize> {
+fn find_deck(data: &[u8], start: usize, version: u32) -> Option<usize> {
     let pattern = b"\x00\x00\x00\x44\x6b";
     let mut pos = start;
     while pos < data.len() {
@@ -12,7 +12,7 @@ fn find_deck(data: &[u8], start: usize) -> Option<usize> {
                 if check_offset + 4 <= data.len() {
                     let check =
                         u32::from_le_bytes(data[check_offset..check_offset + 4].try_into().unwrap());
-                    if check == 5 {
+                    if check == version {
                         return Some(check_offset - 4);
                     }
                 }
@@ -23,9 +23,15 @@ fn find_deck(data: &[u8], start: usize) -> Option<usize> {
     None
 }
 
+/// Decks are version 5 from build 154583 on and version 4 up to 152776.
 pub fn parse_decks(data: &[u8]) -> Vec<Deck> {
+    let decks = parse_version(data, 5);
+    if decks.is_empty() { parse_version(data, 4) } else { decks }
+}
+
+fn parse_version(data: &[u8], version: u32) -> Vec<Deck> {
     let mut decks = Vec::new();
-    let mut position = match find_deck(data, 0) {
+    let mut position = match find_deck(data, 0, version) {
         Some(p) => p,
         None => return decks,
     };
@@ -36,14 +42,14 @@ pub fn parse_decks(data: &[u8]) -> Vec<Deck> {
             let mut r = Reader::from_offset(data, position);
             let next_offset = r.read_u32().map_err(|_| ())?;
             let check = r.read_u32().map_err(|_| ())?;
-            if check != 5 {
-                position = find_deck(data, r.pos()).ok_or(())?;
+            if check != version {
+                position = find_deck(data, r.pos(), version).ok_or(())?;
                 return Err(());
             }
             let deck_id = r.read_u32().map_err(|_| ())?;
             let str_len = r.read_u32().map_err(|_| ())? as usize;
             if str_len > 200 {
-                position = find_deck(data, saved + 1).ok_or(())?;
+                position = find_deck(data, saved + 1, version).ok_or(())?;
                 return Err(());
             }
             if r.pos() + str_len * 2 > data.len() {
@@ -54,10 +60,12 @@ pub fn parse_decks(data: &[u8]) -> Vec<Deck> {
             r.skip(str_len * 2).map_err(|_| ())?;
             let game_id = r.read_u32().map_err(|_| ())?;
             let is_default = r.read_byte().map_err(|_| ())? != 0;
-            r.skip(1).map_err(|_| ())?; // unknown bool
+            if version >= 5 {
+                r.skip(1).map_err(|_| ())?; // unknown bool
+            }
             let card_count = r.read_u32().map_err(|_| ())?;
             if card_count > 100 {
-                position = find_deck(data, saved + 1).ok_or(())?;
+                position = find_deck(data, saved + 1, version).ok_or(())?;
                 return Err(());
             }
             let mut tech_ids = Vec::with_capacity(card_count as usize);
@@ -78,7 +86,7 @@ pub fn parse_decks(data: &[u8]) -> Vec<Deck> {
         })();
 
         if ok.is_err() {
-            match find_deck(data, saved + 1) {
+            match find_deck(data, saved + 1, version) {
                 Some(p) => position = p,
                 None => break,
             }

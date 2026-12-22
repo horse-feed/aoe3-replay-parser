@@ -2,7 +2,22 @@
 
 ## Unreleased, spec 1.0.1
 
-Checked with four more builds: 208935, 214822, 226593 and 357687. Builds before 208935 do not decode completely yet.
+Names that depend on the build now come from the game's data files, which the replay contains (`src/game_files.rs`): abilities, powers, unit
+commands, native civs, revolutions and the order, age and amount of home city cards. In older builds some shipments had the name of a neighboring card,
+or none if the deck held a card that was removed later. `lookup::builds` is gone.
+
+Fixed: the deck used was not found if a ready-made deck had the same id, or in resumed games; the cards of an Italian Basilica were
+taken for a deck of the next player; AI players were not marked in single-player games (`is_ai`); the two extra cards of the
+United States in the Industrial Age were missing. `age_ups` has the ages reached, taken from the technology itself. `map_file` is the
+map that was played, where `map_name` can be the name of a list. A file that is cut off gets a warning.
+`called_units` lists what came out of a levy, a Community Plaza and the like. `wall_to_gate_transform` also turns other buildings into another type.
+
+Checked with five more builds: 208935, 214822, 226593, 254934 and 357687.
+
+Replays from before August 2022 are read completely: 31 builds from 132601 to 207050, with decks, starting map, treasures and
+techs. `rec_format_version` is 4 there. The spec lists what changed between them (section 1.2). In these builds `modifier_id`, `shipment_type` and
+`extra_flag` can be missing. Replays up to 199293 contain no game files; their card names follow build 201696, and their abilities and native civs have no name.
+Field `federal_card` of `train` is a u8 in the spec, not a u16; the byte after it is `unknown_15`.
 
 One click of `lombard_deposit` was 300 in build 208935; it is 250 from 305820 on.
 

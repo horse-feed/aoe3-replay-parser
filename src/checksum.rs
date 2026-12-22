@@ -36,7 +36,7 @@ pub fn object_event(id: u32) -> u32 {
 }
 
 /// Collecting a treasure takes 3.36 s, so later clicks did not win it.
-const COLLECTING_MS: u32 = 3300;
+const COLLECTING_MS: u32 = 3350;
 /// Clicks of two players this close together make it unclear who came first.
 const CONTEST_MS: u32 = 5000;
 

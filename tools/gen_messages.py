@@ -6,7 +6,7 @@ Each folder is what extract_game_data.py wrote; the newest comes first, older on
 that changed since. Writes web/messages/<language>.json: "done" and "shipped" are the texts of
 "X improvement complete." and "X Shipment has arrived." around the name, "research" and
 "shipments" go from a name to its technologies, and "cards" from a card's own message to it.
-"rescues" goes from the message for a rescued unit, with %s for the player, to the treasures with it.
+"rescues" goes from the message for a treasure, with %s for the player, to the treasures with it.
 Also writes web/messages.json: the "done" and "shipped" texts of all languages.
 """
 import json
@@ -61,7 +61,7 @@ def main():
                 frames[path.name] = {k: PLACE.split(text[i], 1) for k, i in (("done", DONE), ("shipped", SHIPPED))}
             for treasure in ElementTree.parse(folder / "nuggets.xml").iter("nugget"):
                 message = text.get(treasure.findtext("applystringid"), "")
-                if treasure.findtext("type") == "ConvertUnit" and PLACE.search(message):
+                if PLACE.search(message):
                     add("rescues", PLACE.sub("%s", message, 1), treasure.findtext("name"))
             for tech, name, own, framed, card in tree:
                 name = text.get(name)

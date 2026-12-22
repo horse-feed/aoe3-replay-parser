@@ -4,6 +4,7 @@
 //! change between builds come from here. Each is a binary XML document ("XMB"): "X1", u32
 //! length, "XR", u32 4, u32 8, then the element names, the attribute names and the root node.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 type Text<'a> = &'a [u8];
@@ -95,10 +96,9 @@ impl<'a> Document<'a> {
 }
 
 /// A card of a home city.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Card {
     /// Place in the order that shipment commands count in: by age, then as in the file.
-    #[serde(skip)]
     pub rank: u32,
     /// 0 to 4.
     pub age: u32,
@@ -108,7 +108,7 @@ pub struct Card {
     pub limit: i32,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct HomeCity {
     /// By name in lower case.
     cards: HashMap<String, Card>,
@@ -117,7 +117,7 @@ struct HomeCity {
 }
 
 /// What matters here about a technology that changes the age, the nation or the home city.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Technology {
     /// Ages it reaches, 2 to 5. Going back from a Mexican revolution reaches two at once.
     pub ages: Vec<u32>,
@@ -128,7 +128,7 @@ pub struct Technology {
     pub adds_cards: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GameFiles {
     /// (ability, the unit it belongs to); the position is the id in the replay.
     pub abilities: Vec<(String, String)>,
@@ -138,6 +138,9 @@ pub struct GameFiles {
     civs: Vec<String>,
     home_cities: HashMap<u32, HomeCity>,
     technologies: HashMap<String, Technology>,
+    /// Milliseconds each technology takes to research, without any bonus.
+    #[serde(default)]
+    research_ms: HashMap<String, u32>,
     /// Cards that a technology adds, by name in lower case.
     added_cards: HashMap<String, Card>,
 }
@@ -170,7 +173,12 @@ impl GameFiles {
                 "homecity" => if let Some(civ) = doc.text(&doc.root, "civ") {
                     homes.insert(civ.to_ascii_lowercase(), home_city(&doc));
                 },
-                _ => (files.technologies, files.added_cards) = technologies(&doc),
+                _ => {
+                    (files.technologies, files.added_cards) = technologies(&doc);
+                    files.research_ms = doc.children(&doc.root, "tech").filter_map(|t| {
+                        Some((doc.attribute(t, "name")?, (doc.text(t, "researchpoints")?.parse::<f64>().ok()? * 1000.0) as u32))
+                    }).filter(|t| t.1 > 0).collect();
+                }
             }
         }
         for (i, civ) in files.civs.iter().enumerate() {
@@ -179,6 +187,21 @@ impl GameFiles {
             }
         }
         files
+    }
+
+    /// Home cities, technologies and unit commands of build 201696, for the older replays that
+    /// contain no files. Most cards kept their place, but not all. The other lists were too
+    /// different then. Made by examples/old_game_files.rs.
+    pub fn old() -> Self {
+        let mut text = String::new();
+        let packed = include_bytes!("old_game_files.json.z");
+        let read = std::io::Read::read_to_string(&mut flate2::read::ZlibDecoder::new(&packed[..]), &mut text);
+        read.ok().and_then(|_| serde_json::from_str(&text).ok()).unwrap_or_default()
+    }
+
+    /// Drops the lists whose positions meant something else in builds before this one.
+    pub fn forget_moved_lists(&mut self) {
+        (self.abilities, self.powers, self.civs) = Default::default();
     }
 
     /// Whether all files that names depend on were found.
@@ -201,6 +224,10 @@ impl GameFiles {
 
     pub fn technology(&self, name: &str) -> Option<&Technology> {
         self.technologies.get(name)
+    }
+
+    pub fn research_ms(&self, technology: &str) -> Option<u32> {
+        self.research_ms.get(technology).copied()
     }
 
     /// The cards a civ has after a revolution to this nation, in the order that shipment commands count in.

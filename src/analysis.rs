@@ -158,6 +158,12 @@ pub struct LivestockSale {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+pub struct CalledUnit {
+    pub time: u32,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct PlayerSummary {
     pub total_actions: usize,
     pub apm: f64,
@@ -168,6 +174,8 @@ pub struct PlayerSummary {
     pub shipments: Vec<ShipmentEntry>,
     pub market_trades: Vec<HashMap<String, serde_json::Value>>,
     pub livestock_sales: Vec<LivestockSale>,
+    /// Units that came by themselves after an ability, such as Minutemen: the time and the unit, not how many.
+    pub called_units: Vec<CalledUnit>,
     pub other_orders: Vec<OtherOrder>,
 }
 
@@ -193,6 +201,9 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
                     entry.insert("time_str".into(), serde_json::json!(format_time(a.time as f64 / 1000.0)));
                     entry.insert("tech_id".into(), serde_json::json!(tid));
                     entry.insert("tech_name".into(), serde_json::json!(get_detail_str(&a.details, "tech_name")));
+                    if let Some(ms) = a.details.get("research_ms") {
+                        entry.insert("research_ms".into(), ms.clone());
+                    }
                     if a.details.contains_key("reaches_ages") || a.details.contains_key("revolution") {
                         entry.insert("ages".into(), a.details.get("reaches_ages").cloned().unwrap_or(serde_json::json!([])));
                     }
@@ -253,6 +264,8 @@ pub fn player_summary(actions: &[GameAction], player_slot_id: u32, duration_seco
         built: build_counts,
         shipments: shipments(&pa),
         market_trades,
+        called_units: pa.iter().filter(|a| a.command_id == 63)
+            .map(|a| CalledUnit { time: a.time, name: get_detail_str(&a.details, "proto_name") }).collect(),
         other_orders: other_orders(&pa),
         livestock_sales: pa.iter().filter(|a| a.command_id == 71)
             .map(|a| LivestockSale { time: a.time, resource: get_detail_str(&a.details, "resource_name") }).collect(),

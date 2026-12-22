@@ -1,11 +1,16 @@
-"""Make the card art and card facts of the demo page from the installed game.
+"""Make the card art, card facts and small icons of the demo page from the installed game.
 
     python tools/gen_cards.py DATA_DIR "<game folder>/Game"
 
 DATA_DIR is what extract_game_data.py wrote. Writes web/cards/*.webp (named by content)
 and web/cards.json: {"cards": {name: [image, age 0-4, amount, limit]},
 "civs": {civ: the cards that differ for it}}. The limit is how often a card can be sent, -1
-without limit. Those have a purple frame in the game (664 of 668), cards that can be sent twice a red one. Card names are lowercase. Needs lz4 and Pillow.
+without limit. Those have a purple frame in the game (664 of 668), cards that can be sent
+twice a red one. Card names are lowercase.
+
+Also writes web/icons/*.webp and web/icons.json, {"units": {name: image}, "techs": {name: image}},
+for units, buildings and technologies with a display name.
+Needs lz4 and Pillow.
 """
 import collections
 import hashlib
@@ -24,6 +29,11 @@ from extract_game_data import entries, unpack
 
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = 96
+ICON_SIZE = 44
+
+
+def path_of(element):
+    return (element.findtext("icon") or element.findtext("portraiticon") or "").strip().replace("\\", "/").lower()
 
 
 def main():
@@ -31,9 +41,9 @@ def main():
         sys.exit(__doc__)
     data, game = map(Path, sys.argv[1:])
     icons = {}
-    for tech in ElementTree.parse(data / "techtreey.xml").iter("tech"):
-        if tech.get("name"):
-            icons[tech.get("name").lower()] = (tech.findtext("icon") or "").strip().replace("\\", "/").lower()
+    techs = [t for t in ElementTree.parse(data / "techtreey.xml").iter("tech") if t.get("name")]
+    for tech in techs:
+        icons[tech.get("name").lower()] = path_of(tech)
 
     files = {}
     for path in sorted((game / "UI").glob("UI*.bar")):
@@ -55,23 +65,28 @@ def main():
                 icon = icons.get((card.findtext("overrideicontech") or "").strip().lower()) or icons[name]
                 cards[name] = [icon if icon in files else "", int(card.findtext("age")), int(card.findtext("displayunitcount") or 0), int(card.findtext("maxcount"))]
 
-    out = ROOT / "web/cards"
-    out.mkdir(exist_ok=True)
+    def export(used, folder, size):
+        """Writes the images and returns the new name of each. Files no longer used are deleted."""
+        out = ROOT / "web" / folder
+        out.mkdir(exist_ok=True)
 
-    def convert(icon):
-        bar, offset, size = files[icon]
-        image, packed = Image.open(io.BytesIO(unpack(bar[offset:offset + size]))).convert("RGBA"), io.BytesIO()
-        image.resize((SIZE, SIZE), Image.LANCZOS).save(packed, "WEBP", quality=80)
-        name = hashlib.sha256(packed.getvalue()).hexdigest()[:10]
-        (out / f"{name}.webp").write_bytes(packed.getvalue())
-        return name
+        def convert(icon):
+            bar, offset, length = files[icon]
+            image, packed = Image.open(io.BytesIO(unpack(bar[offset:offset + length]))).convert("RGBA"), io.BytesIO()
+            image.resize((size, size), Image.LANCZOS).save(packed, "WEBP", quality=80)
+            name = hashlib.sha256(packed.getvalue()).hexdigest()[:10]
+            (out / f"{name}.webp").write_bytes(packed.getvalue())
+            return name
 
-    used = sorted({c[0] for cards in decks.values() for c in cards.values() if c[0]})
-    with ThreadPoolExecutor(6) as pool:
-        image = dict(zip(used, pool.map(convert, used)))
-    for old in out.glob("*.webp"):
-        if old.stem not in image.values():
-            old.unlink()
+        used = sorted(used)
+        with ThreadPoolExecutor(6) as pool:
+            image = dict(zip(used, pool.map(convert, used)))
+        for old in out.glob("*.webp"):
+            if old.stem not in image.values():
+                old.unlink()
+        return image
+
+    image = export({c[0] for cards in decks.values() for c in cards.values() if c[0]}, "cards", SIZE)
 
     votes = collections.defaultdict(collections.Counter)
     for cards in decks.values():
@@ -83,6 +98,16 @@ def main():
     text = json.dumps({"cards": common, "civs": {c: d for c, d in civs.items() if d}}, ensure_ascii=False, separators=(",", ":")).replace("],", "],\n")
     (ROOT / "web/cards.json").write_bytes((text + "\n").encode("utf8"))
     print(len(decks), "civilizations,", len(common), "cards,", len(set(image.values())), "images, without image:", [n for n, c in common.items() if not c[0]])
+
+    def small_icons(elements):
+        return {e.get("name"): path_of(e) for e in elements if e.findtext("displaynameid") and path_of(e) in files}
+
+    small = {"units": small_icons(ElementTree.parse(data / "protoy.xml").getroot().iter("unit")),
+             "techs": small_icons(t for t in techs if t.get("name").lower() not in common)}
+    image = export({i for group in small.values() for i in group.values()}, "icons", ICON_SIZE)
+    small = {kind: {n: image[i] for n, i in sorted(group.items())} for kind, group in small.items()}
+    (ROOT / "web/icons.json").write_bytes((json.dumps(small, separators=(",", ":")).replace('",', '",\n') + "\n").encode("utf8"))
+    print({kind: len(group) for kind, group in small.items()}, "small icons,", len(set(image.values())), "images")
 
 
 if __name__ == "__main__":

@@ -22,11 +22,14 @@ function svg(tag, attrs = {}, ...children) {
 
 // ---- the parser -------------------------------------------------------------
 
-const wasm = WebAssembly.compileStreaming(fetch('aoe3_parser.wasm'))
-  .catch(async () => WebAssembly.compile(await (await fetch('aoe3_parser.wasm')).arrayBuffer()));
+// The files must fit together, so the browser asks whether its copies are still current.
+const load = (file) => fetch(file, { cache: 'no-cache' });
+const wasm = WebAssembly.compileStreaming(load('aoe3_parser.wasm'))
+  .catch(async () => WebAssembly.compile(await (await load('aoe3_parser.wasm')).arrayBuffer()));
 wasm.catch(() => {}); // reported when a file is opened
-const json = (file, empty) => fetch(file).then((r) => r.json()).catch(() => empty);
-const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} })]).then(([texts, cards]) => ({ ...texts, cards }));
+const json = (file, empty) => load(file).then((r) => r.json()).catch(() => empty);
+const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {})])
+  .then(([texts, cards, icons]) => ({ ...texts, cards, icons }));
 
 /** A new instance per file, so that a crash or a large replay leaves nothing behind. */
 async function open(bytes) {
@@ -148,7 +151,7 @@ function prepare(r) {
     // A game resumed from a save starts in a later age than the settings say.
     p.firstAge = p.ages.length ? p.ages[0].age - 1 : r.resumed_at_ms ? null : first;
     p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1 }));
-    p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, text: english('units', o.name), count: 1 }));
+    p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1 }));
     p.cards = confirm(r, p, s.shipments.map((o) => {
       const place = String(o.card).match(/^(federal )?card #(\d+)$/);
       return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled };
@@ -158,10 +161,10 @@ function prepare(r) {
     for (const o of s.researches) {
       if (isAge.has(o.tech_name)) continue;
       const known = techs.get(o.tech_name);
-      if (known) known.orders += 1; else techs.set(o.tech_name, { time: o.time, text: english('techs', o.tech_name), orders: 1 });
+      if (known) known.orders += 1; else techs.set(o.tech_name, { time: o.time, name: o.tech_name, text: english('techs', o.tech_name), orders: 1 });
     }
     p.techs = confirm(r, p, [...techs.values()], ' improvement complete.');
-    p.ageOrders = s.age_ups.map((o) => ({ time: o.time, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
+    p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
     p.commandCount = total(Object.values(p.commands));
     p.controlGroups = p.commands.control_group ?? 0;
@@ -336,30 +339,49 @@ const overview = (r) => [facts(r), players(r), timeline(r), ...charts(r), comman
 
 // ---- build orders -----------------------------------------------------------
 
-/** The deck as the home city shows it: by age, with the real card art. Cards that were not ordered are faded. */
-function deck(p) {
-  const orders = (card) => p.cards.filter((c) => c.card === card && !c.cancelled);
-  const tile = (card) => {
-    const name = card.toLowerCase(), [image, age, amount, limit] = lookup.cards.civs[p.civ]?.[name] ?? lookup.cards.cards[name] ?? [];
-    const text = english('techs', card), sent = orders(card), times = sent.map((c) => clock(c.time)).join(', ');
-    const node = el('div', { className: sent.length ? 'tile sent' : 'tile', tabIndex: 0, role: 'img', ariaLabel: `${text}, ${times ? `ordered ${times}` : 'not ordered'}` },
-      el('div', { className: 'art' }, image ? el('img', { src: `cards/${image}.webp`, alt: '', loading: 'lazy', width: 56, height: 56 }) : el('span', {}, text), amount ? el('b', {}, String(amount)) : null, limit === -1 ? el('i', {}, '∞') : limit > 1 ? el('i', {}, `${limit}×`) : null),
-      sent.length ? el('span', {}, clock(sent[0].time) + (sent.length > 1 ? ` +${sent.length - 1}` : '')) : null);
-    return { age, first: sent[0]?.time, node: withTip(node, text, limit === -1 ? 'Can be sent without limit' : limit > 1 ? `Can be sent ${limit} times` : null, times ? `Ordered ${times}` : 'Not ordered', ...sent.filter((c) => c.done).map((c) => `Arrived ${clock(c.done)} (confirmed)`)) };
+/** [image, age, amount, limit] of a card for this player's civilization. */
+const cardOf = (p, card) => lookup.cards.civs[p.civ]?.[card.toLowerCase()] ?? lookup.cards.cards[card.toLowerCase()] ?? [];
+
+/** A player's decks as the home city shows them: by age, with the real card art. The deck of this game comes first, with the orders on it. */
+function decks(p) {
+  const sent = p.cards.filter((c) => !c.cancelled), sequence = [...new Set(sent.map((c) => c.card))];
+  const tile = (card, used) => {
+    const [image, age, amount, limit] = cardOf(p, card), text = english('techs', card);
+    const orders = used ? sent.filter((c) => c.card === card) : [], times = orders.map((c) => clock(c.time)).join(', '), place = sequence.indexOf(card) + 1;
+    const node = el('div', { className: used && !orders.length ? 'tile unsent' : 'tile', tabIndex: 0, role: 'img', ariaLabel: used ? `${text}, ${times ? `card ${place}, ordered ${times}` : 'not ordered'}` : text },
+      el('div', { className: 'art' }, image ? el('img', { src: `cards/${image}.webp`, alt: '', loading: 'lazy', width: 56, height: 56 }) : el('span', {}, text), amount ? el('b', {}, String(amount)) : null, limit === -1 ? el('i', {}, '∞') : limit > 1 ? el('i', {}, `${limit}×`) : null,
+        orders.length ? el('em', {}, String(place)) : null),
+      orders.length ? el('span', {}, clock(orders[0].time) + (orders.length > 1 ? ` +${orders.length - 1}` : '')) : null);
+    return { age, node: withTip(node, text, limit === -1 ? 'Can be sent without limit' : limit > 1 ? `Can be sent ${limit} times` : null, used ? (times ? `Card ${place}, ordered ${times}` : 'Not ordered') : null, ...orders.filter((c) => c.done).map((c) => `Arrived ${clock(c.done)} (confirmed)`)) };
   };
-  const known = new Set(p.deck ?? []), cards = (p.deck ?? []).map(tile);
-  const others = [...new Set(p.cards.filter((c) => !c.cancelled && !known.has(c.card)).map((c) => c.card))].map(tile);
   const line = (name, list) => (list.length ? el('div', { className: 'deckrow' }, el('span', { className: 'muted' }, name), el('div', {}, ...list.map((c) => c.node))) : null);
-  const note = cards.length ? null : el('p', { className: 'muted' }, 'This replay does not show which deck was used. That is always so for AI players.');
-  return panel(label(p), cards.length ? `Deck: ${cards.length} cards, ${cards.filter((c) => c.first != null).length} ordered, with the time of the first order` : 'Deck',
-    body(note, ...AGES.map((name, age) => line(name, cards.filter((c) => c.age === age))), line('?', cards.filter((c) => c.age == null)), line(cards.length ? 'Other' : 'Sent', others)));
+  const list = p.decks.filter((d) => d.cards.length).sort((a, b) => b.used - a.used), used = list[0]?.used ? list[0] : null;
+  const note = el('p', {}), holder = body();
+  const show = (d) => {
+    const own = d === used, cards = (d?.cards ?? []).map((c) => tile(c, own && d)), known = new Set(d?.cards);
+    const others = own ? sequence.filter((c) => !known.has(c)).map((c) => tile(c, true)) : [];
+    note.textContent = !d ? (menu ? '' : 'Deck') : own ? `${cards.length} cards, ${cards.length - cards.filter((c) => c.node.classList.contains('unsent')).length} ordered. Number: order in which they were first ordered. Below: time of the first order.` : `${cards.length} cards${used ? ', not used in this game' : ''}`;
+    holder.replaceChildren(...[d ? null : el('p', { className: 'muted' }, 'This replay does not show which deck was used. That is always so for AI players.'),
+      ...AGES.map((name, age) => line(name, cards.filter((c) => c.age === age))), line('?', cards.filter((c) => c.age == null)), line(d ? 'Other' : 'Sent', others)].filter(Boolean));
+  };
+  const options = used ? list : [null, ...list];
+  const menu = options.length > 1 ? el('select', { ariaLabel: `Decks of ${title(p)}`, onchange: (e) => show(options[e.target.value]) },
+    ...options.map((d, i) => el('option', { value: i }, !d ? 'Deck not known' : `${plain(d.name) || `Deck ${i + 1}`}${d === used ? ' (used)' : ''}`))) : null;
+  show(options[0]);
+  return el('section', { className: 'panel' }, el('header', {}, el('h2', {}, label(p)), menu ?? (used ? el('span', {}, plain(used.name)) : null), note), holder);
+}
+
+/** The picture of what was ordered, or an empty cell. Trades have none. */
+function icon(p, o) {
+  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' ? 'units' : 'techs']?.[o.name];
+  return card || small ? el('img', { src: card ? `cards/${card}.webp` : `icons/${small}.webp`, alt: '', loading: 'lazy', width: 22, height: 22 }) : el('span', {});
 }
 
 function buildOrders(r) {
   const kinds = ['Unit', 'Building', 'Research', 'Shipment', 'Age-up', 'Market'], on = new Set(kinds), holder = el('div', {});
   let limit = 10;
-  const line = (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}, 'Reached'), el('span', {}, `✓ ${o.text}`)) : order(o));
-  const order = (o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), el('span', { className: 'muted' }, o.kind),
+  const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}, 'Reached'), el('span', {}), el('span', {}, `✓ ${o.text}`)) : order(p, o));
+  const order = (p, o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), el('span', { className: 'muted' }, o.kind), icon(p, o),
     el('span', {}, o.count > 1 ? withTip(el('span', { className: 'several', tabIndex: 0 }, o.text), o.text, `Ordered ${o.count} times in this minute, failed clicks included`) : el('span', { className: o.cancelled ? 'off' : '' }, o.text),
       o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null));
   const draw = () => {
@@ -374,7 +396,7 @@ function buildOrders(r) {
       }
       return byMinute;
     });
-    for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c) => el('div', {}, ...c[m].map(line)))]));
+    for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c, i) => el('div', {}, ...c[m].map(line(r.players[i]))))]));
     holder.replaceChildren(el('div', { className: 'scroll' }, el('table', { className: 'minutes', style: `min-width:${60 + 225 * r.players.length}px` },
       el('thead', {}, row(['Minute', ...r.players.map((p) => [label(p), 'edge'])], 'th')), el('tbody', {}, ...rows))));
   };
@@ -385,7 +407,7 @@ function buildOrders(r) {
   draw();
   return [panel('Build orders', 'Times are when the order was given. ✓: confirmed by the game, with the time it finished. Everything else is unverified: the order may have failed. Dotted underline: ordered more than once in that minute, point at it for the number.', holder,
     tag('Unverified'), el('div', { className: 'controls full' }, range, ...kinds.map((k, i) => el('label', {}, boxes[i], k)), all(true), all(false))),
-  el('div', { className: 'cols' }, ...r.players.map(deck))];
+  el('div', { className: 'cols' }, ...r.players.map(decks))];
 }
 
 // ---- map --------------------------------------------------------------------

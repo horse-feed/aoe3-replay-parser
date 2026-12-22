@@ -24,7 +24,8 @@ Age-ups of the United States, Mexicans, native civilizations and African civiliz
 Entries of `age_ups` also have a `tech_name`.
 
 The demo page is now an analysis tool with tabs for the overview, build orders (with the
-decks and icons, drawn with the game's art), a map with playback, and an event log with CSV export. What is only an order is marked as such.
+decks and icons, drawn with the game's art), a map with playback, and an event log with CSV export. The map shows the game's ground,
+resources, treasures and buildings.
 Ages reached are recognized in all 15 languages of the game.
 
 ## 0.1.0 (2026-12-22), spec 1.0.0

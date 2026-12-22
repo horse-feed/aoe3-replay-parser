@@ -28,6 +28,7 @@
    python tools/extract_game_data.py "<game folder>/Game/Data/Data.bar" gamedata
    python tools/gen_tables.py BUILD gamedata --web
    python tools/gen_cards.py gamedata "<game folder>/Game"
+   python tools/gen_map.py gamedata "<game folder>/Game"
    ```
 
    Add the new file to `KNOWN` in `src/lookup/builds/mod.rs`. Do not regenerate or edit files of older builds. `--web` updates the

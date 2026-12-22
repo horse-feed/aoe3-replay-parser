@@ -3,7 +3,7 @@
   color-scheme: only light;
   --side: max(24px, (100% - 1240px) / 2);
   --ink: #1b2430; --muted: #596475; --line: #d8dde4; --soft: #f4f6f8; --accent: #1f4e8c; --ok: #1d6b3c; --unsure: #8a5a00;
-  --land: #efece0; --water: #cddfea; --tree: #a8bb9d; --mine: #6f6251; --site: #8a93a0; --treasure: #c49a1a;
+  --land: #d9d3b8; --water: #6f9fbe; --tree: #3f6135;
   --p1: #2468b4; --p2: #cc4e12; --p3: #0c8a70; --p4: #a97400; --p5: #bf4a80; --p6: #3e7d1e; --p7: #6a4fc0; --p8: #b3262a;
 }
 * { box-sizing: border-box; }
@@ -16,7 +16,6 @@ h3 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 a { color: var(--accent); }
 code { font: 12px ui-monospace, Consolas, monospace; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-footer { padding: 8px var(--side) 32px; color: var(--muted); font-size: 12px; }
 
 #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px var(--side); background: #fff; border-bottom: 1px solid var(--line); }
 #status { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
@@ -135,8 +134,9 @@ summary { padding: 14px 20px; cursor: pointer; color: var(--muted); }
 .controls label { display: inline-flex; align-items: center; gap: 6px; }
 .controls input { margin: 0; accent-color: var(--accent); }
 
+.key.round { border-radius: 50%; }
 .stage { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 24px; }
-canvas { display: block; width: min(100%, max(340px, 100vh - 400px)); margin: 16px auto 0; }
+canvas { display: block; width: min(100%, max(340px, 100vh - 330px)); margin: 16px auto 0; touch-action: pan-y; }
 .play { display: flex; align-items: center; gap: 12px; }
 .play .button { width: 72px; }
 .play input { flex: 1; min-width: 0; accent-color: var(--accent); }

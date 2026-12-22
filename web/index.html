@@ -21,14 +21,12 @@
     <h1>Open an Age of Empires III: Definitive Edition replay</h1>
     <p>Use <b>Open replay</b>, or drop an <code>.age3Yrec</code> file on this page. The file is read in your browser and is not uploaded.</p>
     <p>Replays are in <code>Games\Age of Empires 3 DE\&lt;number&gt;\Savegame</code> in your user folder.</p>
-    <h2>What a replay can tell</h2>
-    <p>A replay records what the players tried to do. If someone orders a Settler without enough food, the file looks the same as when it worked. So the page can say when something was ordered, but often not whether it happened.</p>
-    <p>Some things are certain because the game announced them, such as the ages reached. Those have a ✓.</p>
-    <p>Resources, battles, losses and army sizes are not in the file, so they are not shown.</p>
+    <h2>Limitations</h2>
+    <p>For most actions, replays only record attempts to complete actions, and not whether the action succeeded. For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.</p>
+    <p>In the limited cases where we can be certain that something occurred, we indicate this with a ✓.</p>
   </section>
   <div id="report" hidden></div>
 </main>
-<footer>Unofficial, not affiliated with or endorsed by Microsoft. Age of Empires III: Definitive Edition and its art © Microsoft Corporation. <a href="https://github.com/horse-feed/aoe3-replay-parser">Parser and format description</a></footer>
 <div id="tip" hidden></div>
 <script type="module" src="app.js"></script>
 </body>

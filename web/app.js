@@ -28,8 +28,8 @@ const wasm = WebAssembly.compileStreaming(load('aoe3_parser.wasm'))
   .catch(async () => WebAssembly.compile(await (await load('aoe3_parser.wasm')).arrayBuffer()));
 wasm.catch(() => {}); // reported when a file is opened
 const json = (file, empty) => load(file).then((r) => r.json()).catch(() => empty);
-const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {})])
-  .then(([texts, cards, icons]) => ({ ...texts, cards, icons }));
+const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} }), json('icons.json', {}), json('map.json', {})])
+  .then(([texts, cards, icons, map]) => ({ ...texts, cards, icons, map: { ground: {}, water: {}, objects: {}, ...map } }));
 
 /** A new instance per file, so that a crash or a large replay leaves nothing behind. */
 async function open(bytes) {
@@ -242,7 +242,7 @@ function players(r) {
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
     ...(r.english ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount), r.english ? 'n' : 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
   ]));
-  return panel('Players', 'Results come from resignations.', el('div', { className: 'scroll wide' }, el('table', {},
+  return panel('Players', '', el('div', { className: 'scroll wide' }, el('table', {},
     el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group('Age reached', 4), group('Activity', r.english ? 3 : 2)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
@@ -408,10 +408,10 @@ function buildOrders(r) {
   const all = (checked) => el('button', { className: 'button', onclick: () => { boxes.forEach((b, i) => { b.checked = checked; if (checked) on.add(names[i]); else on.delete(names[i]); }); draw(); } }, checked ? 'All' : 'None');
   draw();
   return [panel('Build orders', '', holder,
-    info('How sure is this?', 'A replay records what players tried, not what worked.',
-      'If someone clicks Settler without enough food, it looks the same in the file as a click that worked. So for most lines we know when it was ordered, but not whether it happened.',
-      '“5x” counts all the tries in that minute. People often click again when nothing happens, so the real number can be lower.',
-      '✓ 4:28 means the game itself announced that it was finished at 4:28. Those lines are certain.'),
+    info('Limitations', 'For most actions, replays only record attempts, and not whether the action succeeded.',
+      'For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.',
+      '“5x” counts every attempt in that minute, so the real number can be lower.',
+      'In the limited cases where we can be certain that something occurred, we indicate this with a ✓ and the time.'),
     el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
   el('div', { className: 'cols' }, ...r.players.map(decks))];
@@ -433,61 +433,182 @@ function mapView(r) {
     return [canvas, g];
   };
   const dot = (g, x, z, size, fill) => { g.beginPath(); g.arc(x, z, size * unit, 0, 7); g.fillStyle = fill; g.fill(); };
+  /** Runs `paint` with the map's position (x, z) as the origin, upright, in units of `unit`. */
+  const upright = (g, x, z, paint) => { g.save(); g.translate(x, z); g.scale(unit, -unit); g.rotate(Math.PI / 4); paint(); g.restore(); };
+  const pictures = new Map();
+  /** The picture if it has arrived; the map is drawn again when it does. */
+  const picture = (file, then) => {
+    let img = pictures.get(file);
+    if (!img) {
+      pictures.set(file, img = new Image());
+      img.onload = then;
+      img.src = file;
+    }
+    return img.complete && img.naturalWidth ? img : null;
+  };
+  const iconOf = (name) => lookup.icons.units?.[name] && `icons/${lookup.icons.units[name]}.webp`;
+  /** A small picture in a frame: round for things of the map, square for the players' buildings. */
+  const badge = (g, x, z, size, file, frame, square) => upright(g, x, z, () => {
+    const shape = (s) => { g.beginPath(); if (square) g.roundRect(-s, -s, 2 * s, 2 * s, s / 4); else g.arc(0, 0, s, 0, 7); };
+    shape(size + 1.4); g.fillStyle = '#fff'; g.fill();
+    shape(size + 0.9); g.fillStyle = frame; g.fill();
+    const img = file && picture(file, redraw);
+    if (img) { shape(size - (square ? 0.3 : 0)); g.clip(); g.drawImage(img, -size, -size, 2 * size, 2 * size); }
+  });
+
+  const kindOf = lookup.map.objects, spots = []; // what the pointer can ask about: {x, z, size, lines, from}
+  /** Herds and groups of mines or bushes, each as one spot. */
+  const groups = [];
+  for (const o of objects) {
+    const kind = o.owner > 0 ? null : kindOf[o.name] ?? (/^(yp|de)?(Native)?Socket/i.test(o.name) ? 'site' : null);
+    if (!kind || kind === 'tree') continue;
+    const near = kind !== 'site' && groups.find((s) => s.name === o.name && Math.hypot(s.x - o.x, s.z - o.z) < 14 * unit);
+    if (near) near.n++; else groups.push({ name: o.name, kind, x: o.x, z: o.z, n: 1 });
+  }
+  for (const s of groups) {
+    s.icon = iconOf(s.kind === 'site' ? (s.name === 'SocketTradeRoute' ? 'TradingPost' : s.name) : s.name) ?? (s.kind === 'site' ? iconOf('TradingPost') : null);
+    const text = s.name === 'SocketTradeRoute' ? 'Trade route site' : english('units', s.name);
+    spots.push({ x: s.x, z: s.z, size: 7, from: 0, lines: [s.n > 1 ? `${text}, ${s.n}` : text] });
+  }
+  for (const s of treasures) {
+    const gives = s.resource ? `${Math.round(s.amount)} ${s.resource === 'xp' ? 'XP' : s.resource}` : '';
+    spots.push({ x: s.x, z: s.z, size: 7, from: 0, lines: ['Treasure', ...(gives ? [gives] : []), ...(s.guardians?.length ? [`Guardians: ${s.guardians.length}`] : [])] });
+  }
 
   const [ground, b] = layer();
   const edge = () => { b.beginPath(); if (round) b.arc(sx / 2, sz / 2, big / 2, 0, 7); else b.rect(0, 0, sx, sz); };
-  edge(); b.fillStyle = ink('land'); b.fill();
-  b.save(); b.clip();
-  if (t) {
-    b.fillStyle = ink('water');
-    for (let x = 0; x < t.tiles_x; x++) for (let z = 0; z < t.tiles_z; z++) {
-      if (t.water[x * t.tiles_z + z] >= 0) b.fillRect(x * t.tile_size, z * t.tile_size, t.tile_size * 1.1, t.tile_size * 1.1);
+  /** Fills the tiles that `on` picks, with soft borders unless `hard`. */
+  const cover = (fill, on, hard) => {
+    const mask = el('canvas', { width: t.tiles_x, height: t.tiles_z }), m = mask.getContext('2d'), bits = m.createImageData(t.tiles_x, t.tiles_z);
+    for (let x = 0; x < t.tiles_x; x++) for (let z = 0; z < t.tiles_z; z++) if (on(x * t.tiles_z + z)) bits.data[4 * (z * t.tiles_x + x) + 3] = 255;
+    m.putImageData(bits, 0, 0);
+    const [sheet, c] = layer();
+    c.imageSmoothingEnabled = !hard;
+    c.drawImage(mask, 0, 0, sx, sz);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = fill;
+    c.fillRect(-big, -big, 3 * big, 3 * big);
+    b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(sheet, 0, 0); b.restore();
+  };
+  const paintGround = () => {
+    b.save(); b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, N, N); b.restore();
+    b.save(); edge(); b.fillStyle = ink('land'); b.fill(); b.clip();
+    if (t) {
+      const used = new Map();
+      for (const i of t.terrain) used.set(i, (used.get(i) ?? 0) + 1);
+      const kinds = [...used].sort((p, q) => q[1] - p[1]).map(([i]) => i);
+      const fills = new Map(kinds.map((i) => {
+        const file = lookup.map.ground[t.terrain_names[i].replaceAll('\\', '/').toLowerCase()], img = file && picture(`ground/${file}.webp`, regroundSoon);
+        if (!img) return [i, ink('land')];
+        const pattern = b.createPattern(img, 'repeat');
+        pattern.setTransform(new DOMMatrix().scale(36 / img.width));
+        return [i, pattern];
+      }));
+      for (const hard of [true, false]) for (const i of kinds) cover(fills.get(i), (n) => t.terrain[n] === i, hard);
+      // Light from the upper left, from the height of the ground.
+      const relief = el('canvas', { width: t.tiles_x, height: t.tiles_z }), m = relief.getContext('2d'), bits = m.createImageData(t.tiles_x, t.tiles_z);
+      const height = (x, z) => t.heights[x * (t.tiles_z + 1) + z] ?? 0;
+      for (let x = 0; x < t.tiles_x; x++) for (let z = 0; z < t.tiles_z; z++) {
+        const slope = (height(x + 1, z) - height(x, z)) / t.tile_size, at = 4 * (z * t.tiles_x + x);
+        bits.data.fill(slope > 0 ? 255 : 0, at, at + 3);
+        bits.data[at + 3] = Math.min(110, Math.abs(slope) * 90);
+      }
+      m.putImageData(bits, 0, 0);
+      b.drawImage(relief, 0, 0, sx, sz);
+      b.fillStyle = 'rgb(255 255 255 / .16)'; b.fillRect(0, 0, sx, sz);
+      for (const w of new Set(t.water)) if (w >= 0) {
+        cover('rgb(255 255 255 / .55)', (n) => t.water[n] === w);
+        cover(`color-mix(in srgb, ${lookup.map.water[t.water_names[w]] ?? ink('water')} 35%, ${ink('water')})`, (n) => t.water[n] === w);
+      }
     }
-  }
-  b.strokeStyle = ink('muted'); b.lineWidth = 1.1 * unit; b.setLineDash([3 * unit, 3 * unit]);
-  for (const route of routes) { b.beginPath(); route.points.forEach((p, i) => (i ? b.lineTo(...p) : b.moveTo(...p))); b.stroke(); }
-  b.setLineDash([]);
-  b.restore();
-  edge(); b.strokeStyle = '#aeb7c3'; b.lineWidth = unit; b.stroke();
-  for (const o of objects) if (/tree/i.test(o.name)) dot(b, o.x, o.z, 1.7, ink('tree'));
-  for (const o of objects) if (/^(yp|de)?Mine/i.test(o.name)) dot(b, o.x, o.z, 2.8, ink('mine'));
-  for (const o of objects) if (/^(Native)?Socket/i.test(o.name)) dot(b, o.x, o.z, 3.6, ink('site'));
-  for (const o of treasures) dot(b, o.x, o.z, 2.4, ink('treasure'));
+    b.lineJoin = 'round';
+    for (const [width, color, dash] of [[4.4, 'rgb(255 255 255 / .75)', []], [2, '#7a5a36', [5, 3]]]) {
+      b.lineWidth = width * unit; b.strokeStyle = color; b.setLineDash(dash.map((d) => d * unit));
+      for (const route of routes) { b.beginPath(); route.points.forEach((p, i) => (i ? b.lineTo(...p) : b.moveTo(...p))); b.stroke(); }
+    }
+    b.setLineDash([]);
+    const trees = objects.filter((o) => kindOf[o.name] === 'tree' || /tree/i.test(o.name));
+    for (const o of trees) upright(b, o.x, o.z, () => { b.beginPath(); b.ellipse(0.7, 0.9, 2.5, 2.1, 0, 0, 7); b.fillStyle = 'rgb(20 30 15 / .35)'; b.fill(); });
+    for (const o of trees) dot(b, o.x, o.z, 2.1, ink('tree'));
+    for (const o of trees) upright(b, o.x, o.z, () => { b.beginPath(); b.arc(-0.6, -0.7, 0.9, 0, 7); b.fillStyle = 'rgb(255 255 255 / .28)'; b.fill(); });
+    b.restore();
+    edge(); b.strokeStyle = '#8d97a5'; b.lineWidth = 1.2 * unit; b.stroke();
+  };
 
   const [canvas, g] = layer();
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Map with the orders of each player at the chosen time');
-  const shade = new Map(r.players.map((p) => [p.slot_id, ink(`p${hue(p)}`)]));
-  const orders = r.orders.filter((o) => shade.has(o[1])), built = orders.filter((o) => o[4] === 2);
-  const start = objects.filter((o) => shade.has(o.owner) && !/^crate/i.test(o.name));
-  const sizeOf = (o) => (/town|TC$|wagon/i.test(o.name) ? 6.5 : 2);
-  const layers = { 'Starting units': true, 'Buildings placed': true, Moves: true, 'Attack-moves': true };
+  const shade = new Map(r.players.map((p) => [p.slot_id, ink(`p${hue(p)}`)])), who = new Map(r.players.map((p) => [p.slot_id, p.name]));
+  const orders = r.orders.filter((o) => shade.has(o[1]));
+  const built = [];
+  for (const o of orders) if (o[4] === 2) {
+    // The same building clicked again at the same place is one building.
+    if (built.some((q) => q[1] === o[1] && q[5] === o[5] && Math.hypot(q[2] - o[2], q[3] - o[3]) < 2)) continue;
+    built.push(o);
+    spots.push({ x: o[2], z: o[3], size: 7, from: o[0], layer: 'Buildings placed', lines: [o[5] ? english('units', o[5]) : 'Building', `Ordered ${clock(o[0])} by ${who.get(o[1])}`] });
+  }
+  const start = objects.filter((o) => shade.has(o.owner) && !/^crate/i.test(o.name)), isBase = (o) => /town|TC$|wagon/i.test(o.name);
+  for (const o of start) spots.push({ x: o.x, z: o.z, size: isBase(o) ? 9 : 3, from: 0, layer: 'Starting units', lines: [english('units', o.name), `${who.get(o.owner)}, at the start`] });
+  const FRAME = { mine: '#e0a81c', hunt: '#a8542a', herd: '#a8542a', berries: '#a03a78', fish: '#1d6f9c', site: '#3f4a59' };
+  const layers = { Resources: true, Treasures: true, 'Starting units': true, 'Buildings placed': true, Moves: true, 'Attack-moves': true };
   const FADE = 8000; // game time for which an order stays visible
-  let now = r.end, speed = 30, running = false;
+  let now = r.end, speed = 30, running = false, waiting = 0;
   const draw = () => {
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.drawImage(ground, 0, 0); g.restore();
+    if (layers.Resources) for (const s of groups) badge(g, s.x, s.z, s.kind === 'site' ? 7 : 6, s.icon, FRAME[s.kind]);
+    if (layers.Treasures) for (const s of treasures) upright(g, s.x, s.z, () => {
+      g.beginPath(); g.moveTo(0, -5); g.lineTo(5, 0); g.lineTo(0, 5); g.lineTo(-5, 0); g.closePath();
+      g.fillStyle = '#f0b51f'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); g.fill(); g.strokeStyle = '#7a5600'; g.lineWidth = 0.7; g.stroke();
+    });
     if (layers['Starting units']) {
-      for (const o of start) dot(g, o.x, o.z, sizeOf(o) + 1, '#fff');
-      for (const o of start) dot(g, o.x, o.z, sizeOf(o), shade.get(o.owner));
+      for (const o of start) if (!isBase(o)) { dot(g, o.x, o.z, 3, '#fff'); dot(g, o.x, o.z, 2.1, shade.get(o.owner)); }
+      for (const o of start) if (isBase(o)) badge(g, o.x, o.z, 9, iconOf(o.name), shade.get(o.owner), true);
     }
     if (layers['Buildings placed']) for (const o of built) {
       if (o[0] > now) break;
-      const s = 2.9 * unit;
-      g.fillStyle = '#fff'; g.fillRect(o[2] - s - unit, o[3] - s - unit, 2 * (s + unit), 2 * (s + unit));
-      g.fillStyle = shade.get(o[1]); g.fillRect(o[2] - s, o[3] - s, 2 * s, 2 * s);
+      const fresh = Math.max(0, 1 - (now - o[0]) / 6000); // new ones start larger
+      badge(g, o[2], o[3], 5.6 + 4 * fresh, iconOf(o[5]), shade.get(o[1]), true);
     }
     let low = 0, high = orders.length;
     while (low < high) { const mid = (low + high) >> 1; if (orders[mid][0] < now - FADE) low = mid + 1; else high = mid; }
+    g.lineCap = 'round';
     for (let i = low; i < orders.length && orders[i][0] <= now; i++) {
-      const [time, slot, x, z, kind] = orders[i], s = 4 * unit;
+      const [time, slot, x, z, kind, units, fx, fz] = orders[i];
       if (kind === 2 || !layers[kind ? 'Attack-moves' : 'Moves']) continue;
-      g.globalAlpha = 1 - (now - time) / FADE; g.strokeStyle = shade.get(slot); g.lineWidth = 1.5 * unit;
-      g.beginPath();
-      if (kind) { g.moveTo(x - s, z); g.lineTo(x + s, z); g.moveTo(x, z - s); g.lineTo(x, z + s); } else g.arc(x, z, 3 * unit, 0, 7);
-      g.stroke();
+      const far = fx === undefined ? 0 : Math.hypot(x - fx, z - fz), color = shade.get(slot), thick = Math.min(4, 1.5 + Math.sqrt(units) / 3);
+      g.globalAlpha = (1 - (now - time) / FADE) * 0.9;
+      if (far > 6 * unit) {
+        const ux = (x - fx) / far, uz = (z - fz) / far, h = (3 + 1.4 * thick) * unit;
+        for (const [extra, stroke] of [[1.4, 'rgb(255 255 255 / .8)'], [0, color]]) {
+          g.beginPath(); g.moveTo(fx, fz); g.lineTo(x - ux * h * 0.6, z - uz * h * 0.6);
+          g.lineWidth = (thick + extra) * unit; g.strokeStyle = stroke; g.stroke();
+        }
+        g.beginPath(); g.moveTo(x, z); g.lineTo(x - ux * h - uz * h * 0.6, z - uz * h + ux * h * 0.6); g.lineTo(x - ux * h + uz * h * 0.6, z - uz * h - ux * h * 0.6); g.closePath();
+        g.fillStyle = color; g.fill();
+      } else { dot(g, x, z, thick + 1.7, '#fff'); dot(g, x, z, thick + 0.8, color); }
+      if (kind) upright(g, x, z, () => { // crossed lines for an attack-move
+        for (const [w, stroke] of [[3, '#fff'], [1.6, color]]) { g.beginPath(); g.moveTo(-4, -4); g.lineTo(4, 4); g.moveTo(4, -4); g.lineTo(-4, 4); g.lineWidth = w; g.strokeStyle = stroke; g.stroke(); }
+      });
     }
     g.globalAlpha = 1;
   };
+  /** Pictures arrive one by one: draw once for all that came in the same moment. */
+  let groundWaits = false;
+  const later = () => { waiting ||= setTimeout(() => { waiting = 0; if (groundWaits) { groundWaits = false; paintGround(); } draw(); }, 80); };
+  function redraw() { later(); }
+  function regroundSoon() { groundWaits = true; later(); }
+  paintGround();
+  canvas.onpointermove = canvas.onpointerdown = (e) => {
+    const box = canvas.getBoundingClientRect(), u = ((e.clientX - box.left) / box.width - 0.5) * N / scale, v = -((e.clientY - box.top) / box.height - 0.5) * N / scale;
+    const x = (u + v) * Math.SQRT1_2 + sx / 2, z = (v - u) * Math.SQRT1_2 + sz / 2; // turned back by 45 degrees
+    let best = null, near = Infinity;
+    for (const s of spots) {
+      const d = Math.hypot(s.x - x, s.z - z) / (s.size * unit);
+      if (d < 1.2 && d <= near && s.from <= now && layers[s.layer ?? (s.lines[0] === 'Treasure' ? 'Treasures' : 'Resources')]) { near = d; best = s; }
+    }
+    if (best) tip(e.clientX, e.clientY, ...best.lines); else untip();
+  };
+  canvas.onpointerleave = untip;
 
   const feed = el('tbody', {}), main = r.events.filter((e) => e.kind !== 'Market order');
   let shown = -1;
@@ -519,12 +640,12 @@ function mapView(r) {
   slider.oninput = () => { now = Number(slider.value); show(); };
   const pace = el('select', { ariaLabel: 'Playback speed', onchange: (e) => { speed = Number(e.target.value); } }, ...[1, 5, 10, 30, 60].map((n) => el('option', { value: n, selected: n === speed }, `${n}×`)));
   show();
-  const swatch = (name, text) => el('span', {}, el('span', { className: 'key', style: `--bright:var(--${name})` }), text);
   return [el('div', { className: 'stage' },
-    panel('Map', 'Orders only: squares are buildings as placed, circles are moves, crosses are attack-moves. Unit positions, battles and losses are not recorded.', body(el('div', { className: 'play' }, button, pace, slider, out),
+    panel('Map', '', body(el('div', { className: 'play' }, button, pace, slider, out),
       el('div', { className: 'controls', style: 'margin-top:8px' }, ...Object.keys(layers).map((name) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => { layers[name] = e.target.checked; draw(); } }), name))), canvas,
-      el('div', { className: 'legend', style: 'margin-top:8px' }, ...r.players.map(label), swatch('treasure', 'Treasure'), swatch('mine', 'Mine'), swatch('site', 'Trading post site'))), tag()),
-    panel('Events up to this time', 'Newest first', el('div', { className: 'scroll feed', style: 'max-height:720px', tabIndex: 0 }, el('table', {}, el('thead', {}, row([['Time', 'n'], 'Player', 'Event'], 'th')), feed))))];
+      el('div', { className: 'legend', style: 'margin-top:8px' }, ...r.players.map(label), ...[['mine', 'Mine'], ['hunt', 'Animals'], ['berries', 'Berries'], ['fish', 'Fish'], ['site', 'Trading post site']].filter(([k]) => groups.some((s) => s.kind === k)).map(([k, text]) => el('span', {}, el('span', { className: 'key round', style: `--bright:${FRAME[k]}` }), text)))),
+      info('Limitations', 'The map shows orders, not the real positions of units.', 'An arrow goes from where the same units were last sent to where they are sent now. A cross is an attack-move. They fade after 8 seconds.', 'Buildings appear when they are ordered. Some may never have been built, and destroyed ones stay on the map.', 'Battles and losses are not recorded.')),
+    panel('Events up to this time', '', el('div', { className: 'scroll feed', style: 'max-height:720px', tabIndex: 0 }, el('table', {}, el('thead', {}, row([['Time', 'n'], 'Player', 'Event'], 'th')), feed))))];
 }
 
 // ---- event log --------------------------------------------------------------
@@ -581,11 +702,7 @@ function report(parsed, file) {
   };
   $('actions').replaceChildren(el('button', { className: 'button', onclick: () => save(`${file.name.replace(/\.[^.]*$/, '')}.json`, 'application/json', parsed.full()) }, 'Export JSON'));
   tabs[0].click();
-  const warnings = [...r.warnings];
-  if (!r.english && (r.end > 600000 || r.players.some((p) => p.ages.length))) {
-    warnings.push('No messages in English were found, so the game probably ran in another language. Ages reached can still be confirmed, but completed research and arrived shipments cannot.');
-  }
-  return [...warnings.map((w) => el('div', { className: 'warn' }, w)), bar, page];
+  return [...r.warnings.map((w) => el('div', { className: 'warn' }, w)), bar, page];
 }
 
 // ---- opening a file ---------------------------------------------------------

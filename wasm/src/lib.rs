@@ -8,7 +8,7 @@
 use aoe3_parser::{analysis, shipment, types::ReplayData};
 use serde_json::json;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 struct State {
@@ -72,8 +72,11 @@ pub extern "C" fn summary() {
                 "commands": commands, "commands_per_minute": minutes, "decks": decks,
             })
         }).collect();
-        // Orders with a place, for the animated map: [time, slot, x, z, kind],
-        // where kind is 0 a move, 1 an attack-move, 2 a building placed.
+        let start = &r.starting_state;
+        // Orders with a place, for the animated map: [time, slot, x, z, kind, units, from x, from z],
+        // where kind is 0 a move, 1 an attack-move. For a building placed: [time, slot, x, z, 2, name].
+        // "From" is where the same units were last sent (or started); left out if that is unknown or they were far apart.
+        let mut sent: HashMap<u32, (f64, f64)> = start.objects.iter().filter(|o| o.owner > 0).map(|o| (o.id, (o.x, o.z))).collect();
         let orders: Vec<_> = r.actions.iter().filter_map(|a| {
             let place = |key: &str| a.details.get(key).and_then(|v| v.as_f64()).filter(|&v| v >= 0.0);
             let kind = match a.command_id {
@@ -83,9 +86,20 @@ pub extern "C" fn summary() {
                 67 => 1,
                 _ => return None,
             };
-            Some(json!([a.time, a.player_slot_id, place("x")?, place("z")?, kind]))
+            let (x, z) = (place("x")?, place("z")?);
+            if kind == 2 {
+                return Some(json!([a.time, a.player_slot_id, x, z, kind, a.details.get("proto_name")]));
+            }
+            let before: Vec<_> = a.selected_ids.iter().filter_map(|id| sent.insert(*id, (x, z))).collect();
+            let n = before.len() as f64;
+            let (fx, fz) = before.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+            let together = !before.is_empty() && before.iter().all(|p| (p.0 - fx).hypot(p.1 - fz) < 25.0);
+            let round = |v: f64| (v * 10.0).round() / 10.0;
+            Some(match together {
+                true => json!([a.time, a.player_slot_id, x, z, kind, a.selected_ids.len(), round(fx), round(fz)]),
+                false => json!([a.time, a.player_slot_id, x, z, kind, a.selected_ids.len()]),
+            })
         }).collect();
-        let start = &r.starting_state;
         s.result = json!({
             "build": r.build_number, "settings": r.settings, "duration_seconds": r.duration_seconds,
             "resumed_at_ms": r.resumed_at_ms, "warnings": r.warnings, "players": players, "chat": r.chat,

@@ -321,7 +321,7 @@ Skip them when looking for events such as age-ups.
 ### 4.5 Orders are not results
 
 A command records that an order was given, not that it worked. Of 2,789 research orders by people, 767 repeat an earlier one. Shipments, age-ups and finished improvements can be confirmed from
-chat; trained units cannot.
+the checksums (section 4.6) or chat; trained units cannot.
 
 ### 4.6 Checksums
 
@@ -332,6 +332,7 @@ The table after the compressed data names the values, for example `setResource -
 | Checksum | Values |
 |---|---|
 | 1 | Resource gains: u32 resource (0 coin, 1 wood, 2 food), f32 new amount, u32 0, f32 old amount |
+| 7 | Technologies: a listing for every player, and the effects of what was completed, see below |
 | 16 | Objects created, removed and so on: 0x140275E3, u32 object id |
 
 A checksum cannot be turned back into many values, but a guess can be tested. **Collected treasures**: when checksum 16 is the CRC of
@@ -343,6 +344,55 @@ A treasure that is a captive unit is not removed, so it does not show up; the ga
 
 **Placed buildings**: an order takes effect in the next frame. After an order to build (command 3), checksum 16 of that frame is not 0 if the building was placed:
 4,400 of 4,407 orders in 125 games, against 9% of other frames.
+
+**Completed technologies, ages and shipments**: checksum 7 covers the technologies of all players, so a completion can be proven and timed to the frame
+(`src/tech_checksum.rs`). All of the following comes from comparing computed values; what a flag means is known from its name only.
+
+Every frame ends with a **listing**: for each player, nature first, u32 slot and u32 number of technologies, then an entry for each technology that changed in the frame
+before, by id. In most frames nothing changed, so the checksum has the same value all game long. An entry is the u32 tech id, f32 research points, u32 percent done
+(100 or 0), f32 cost of all resources together, and one u32, 0 or 1, for each flag. The number of values after the id depends on the build:
+
+| Builds | Values |
+|---|---|
+| 201020 to 201696 | 98 |
+| 205665 to 208935 | 114 |
+| 214822 to 254934 | 115 |
+| 270052 to 386756 | 116 |
+| 608133 to 608630 | 120 |
+
+For other builds, try all numbers from 98 on: the right one explains by far the most frames. The place of each named flag of `techtree` is in `FLAGS` in the source file. The
+others are about the state. Counted from 0 after the id, these are 1, and flipped if the technology's own flag has the same place: 3, 4, 6, 8, 9, 15, 18 for a card that arrived; also 23 for
+finished research; 3, 4, 8, 9, 15 and, if the player had an entry before, 6 for a technology set to active by another one; 9 and 15 for one that only got an entry. Value 19 can be 1 as well.
+
+Completing a technology adds its **effects**: u32 slot, u32 number of effects, then for each effect of `techtree`:
+
+| Effect | Values, all u32 |
+|---|---|
+| `TechStatus` | 5, 8, [new entry], slot, 0x140275E3, status (0 unobtainable, 1 obtainable, 2 active), tech id, [effects of that technology if active], 5, 0xFFFFFFFF, 0x28 |
+| `SetAge` | 4, 8, [new entry], slot, 0x140275E3, 2, tech id of the age from `civs`, its effects, 4, 0xFFFFFFFF, 8 |
+| Target `Player` | kind, 2, kind, 0xFFFFFFFF, 0x22 |
+| Target `ProtoUnit` | kind, 1, kind, unit or unit type, 0x21 (0x61 with `allactions`) |
+| Target `Tech` | kind, 4, [new entry], kind, tech id, 0x24 |
+| No target | kind, 8, [new entry], kind, 0xFFFFFFFF, 0x28 |
+
+- The kinds are in `EFFECTS` in the source file. Units and unit types share one list of names in the replay, a `TM` chunk that starts with the units.
+- Effects on units or technologies that the build does not have are not counted, nor is a `SetName` without a new name. Names are compared without regard to case.
+- **New entry**: when an effect mentions a technology that the player has no entry of, one is made: u32 tech id twice, then only the flags (values 3 and on), with 9 and 15 set. For a
+  `SetName` this is the technology in `tech` or `reqtech`. The tech status at the start (section 3.6) says which entries exist: those whose slot is not 0.
+- **Research and ages** finish after the listing of the frame: listing, then effects. The next frame lists the technology and those it changed. **Shipments** arrive before it: effects,
+  then a listing that already has the card.
+
+Technologies with the same effects (Gill Nets and other fishing upgrades, for example) give the same value. The entry in the next frame tells them apart; if that cannot be read, neither is reported.
+A match says that something was completed. **No match means nothing**: not every frame can be computed.
+
+Checked with 1,484 games of builds 201020 to 608630. 984 of them have messages in English: of their "improvement complete" messages 12,606 of 13,998 were found in the checksums,
+of the "Shipment has arrived" messages 2,890 of 4,094 (most shipments have none) and of the ages reached 3,324 of 3,437, 10 to 100 ms after the message, twice up to 200. In the other direction, 16 of 12,642 technologies had
+no message at that moment (all of them Veteran Doppelsoldners, which have none; the next frame lists them) and none of 3,277 ages. The player was right in 15,496 of 15,496. 194 names differ from the message; all look like names that were
+changed since, and in none of the cases had the player ordered anything with the name in the message. With the checksums scrambled, 0 of 2,245 frames matched.
+
+Not explained: effects on `techWithFlag` (Statehood), cards that other technologies have as a prerequisite, revolutions, and technologies whose cost or
+research time was changed during the game, which spoils only the entry. Research that is accepted also changes checksum 7, one frame after the click, for ages up to the
+Commerce Age and the first market upgrades; its values are not decoded.
 
 ## 5. Command prefix
 

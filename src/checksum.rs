@@ -9,9 +9,9 @@ use crate::types::{ChatMessage, GameAction, Treasure};
 use std::collections::HashMap;
 
 /// What a label without a value adds.
-const LABEL: u32 = 0x1402_75E3;
+pub(crate) const LABEL: u32 = 0x1402_75E3;
 
-const TABLE: [u32; 256] = {
+pub(crate) const TABLE: [u32; 256] = {
     let mut table = [0u32; 256];
     let mut i = 0;
     while i < 256 {
@@ -26,7 +26,7 @@ const TABLE: [u32; 256] = {
     table
 };
 
-fn add(sum: u32, value: u32) -> u32 {
+pub(crate) fn add(sum: u32, value: u32) -> u32 {
     (0..4).fold(sum ^ value, |s, _| (s >> 8) ^ TABLE[(s & 255) as usize])
 }
 

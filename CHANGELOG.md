@@ -6,6 +6,9 @@ Names that depend on the build now come from the game's data files, which the re
 commands, native civs, revolutions and the order, age and amount of home city cards. In older builds some shipments had the name of a neighboring card,
 or none if the deck held a card that was removed later. `lookup::builds` is gone.
 
+Orders of technologies, ages and shipments have `done_ms`, the time of completion, if a checksum of the replay proves it (`src/tech_checksum.rs`, spec section 4.6). This does not
+depend on the language of the game. A missing `done_ms` does not mean that the order failed. Needs a replay that contains the game's data files, build 201020 or later.
+
 Fixed: the deck used was not found if a ready-made deck had the same id, or in resumed games; the cards of an Italian Basilica were
 taken for a deck of the next player; AI players were not marked in single-player games (`is_ai`); the two extra cards of the
 United States in the Industrial Age were missing. `age_ups` has the ages reached, taken from the technology itself. `map_file` is the

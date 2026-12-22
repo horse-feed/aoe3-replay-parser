@@ -116,7 +116,10 @@ function agesReached(r, player) {
   const others = r.players.map(named), number = new RegExp(`^\\p{L}+ ${player.slot_id}$`, 'u'), numbered = (who) => who && number.test(who) && !others.includes(who);
   for (const m of r.said) {
     const text = m.text.replaceAll('\u00a0', ' ').trim();
-    const says = (named) => lookup.ages.findIndex((forms) => forms.some(named)) + 1, order = (p, reached) => p.summary.age_ups.filter((o) => o.time <= m.time && o.ages.includes(reached + 1)).at(-1);
+    const says = (named) => lookup.ages.findIndex((forms) => forms.some(named)) + 1, order = (p, reached) => {
+      const able = p.summary.age_ups.filter((o) => o.time <= m.time && o.ages.includes(reached + 1));
+      return able.find((o) => same(o.done_ms, m.time)) ?? able.at(-1);
+    };
     let age = says((form) => form.replace('%s', () => name) === text || numbered(inside(text, form.split('%s'))));
     if (!age) { // Some names cannot be printed. The game tells the other players, so it is about the only one of those who had ordered that age.
       const nameless = says((form) => form.replace('%s', '').trim() === text.replace(/#[# ]*/, '').trim()), able = r.players.filter((p) => p.slot_id !== m.to_id && order(p, nameless));
@@ -125,8 +128,15 @@ function agesReached(r, player) {
     if (!age || ages.some((a) => a.age === age)) continue;
     ages.push({ age, time: m.time, order: order(player, age) });
   }
-  return ages;
+  // The checksums tell the ages that no message in a known language does.
+  for (const o of player.summary.age_ups) {
+    if (o.done_ms && o.ages.length === 1 && !ages.some((a) => a.age === o.ages[0] - 1)) ages.push({ age: o.ages[0] - 1, time: o.done_ms, order: o });
+  }
+  return ages.sort((a, b) => a.time - b.time);
 }
+
+/** Whether a checksum and a message tell of the same completion. */
+const same = (done, time) => Math.abs(done - time) <= 500;
 
 /** The name in "X improvement complete." or "X Shipment has arrived.", given the text around it. */
 const inside = (text, [before, after]) => (text.length > before.length + after.length && text.startsWith(before) && text.endsWith(after) ? text.slice(before.length, text.length - after.length) : null);
@@ -141,8 +151,9 @@ async function spoken(r) {
 }
 
 /**
- * Marks research and shipments that the game reported as done. It tells their owner; research
- * always, a shipment only if its card has a message, normally 40 s after the order.
+ * Marks research and shipments that the game reported as done, if the checksums did not prove it
+ * already. The game tells their owner; research always, a shipment only if its card has a message,
+ * normally 40 s after the order.
  */
 function confirm(r, player, researches, shipments) {
   const t = lookup.messages;
@@ -152,8 +163,9 @@ function confirm(r, player, researches, shipments) {
     if (m.to_id !== player.slot_id) continue;
     const text = spaced(m.text), research = t.research[inside(text, t.done)] ?? [], sent = [...t.cards[text] ?? [], ...t.shipments[inside(text, t.shipped)] ?? []];
     // Of several orders, the one that fits the usual time best; the others had no effect.
+    if (researches.some((o) => same(o.done, m.time) && research.includes(o.name))) continue;
     const off = (o) => Math.abs(m.time - o.time - (o.takes ?? 30000)), done = researches.filter((o) => !o.done && o.time <= m.time && research.includes(o.name)).sort((a, b) => off(a) - off(b))[0];
-    if (done) done.done = m.time; else if (sent.length) cards.push([m.time, sent]);
+    if (done) done.done = m.time; else if (sent.length && !shipments.some((o) => same(o.done, m.time) && sent.includes(o.card))) cards.push([m.time, sent]);
   }
   const open = shipments.filter((o) => !o.cancelled), exact = (o, time) => Math.abs(time - o.time - 40000) <= 300;
   const rest = cards.filter(([time, sent]) => {
@@ -228,7 +240,7 @@ const OTHER = {
 function prepare(r) {
   r.said = announcements(r);
   r.end = r.duration_seconds * 1000;
-  r.confirms = !!lookup.messages;
+  r.confirms = !!lookup.messages || r.players.some((p) => p.summary.researches.some((o) => o.done_ms));
   rescues(r);
   const colors = r.players.map((p) => p.color);
   if (new Set(colors).size === colors.length && colors.every((c) => c >= 1 && c <= 8)) for (const p of r.players) p.hue = p.color;
@@ -242,17 +254,17 @@ function prepare(r) {
     p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1, placed: o.placed, cancelled: o.placed === false }));
     p.cards = s.shipments.map((o) => {
       const place = String(o.card).match(/^(federal )?card #(\d+)$/);
-      return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled };
+      return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled && !o.done_ms, done: o.done_ms };
     });
     const isAge = new Set(s.age_ups.map((a) => a.tech_name));
-    p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
+    p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time ?? o.done_ms }));
     const techs = new Map();
     for (const o of s.researches) {
       if (isAge.has(o.tech_name)) continue;
       const list = techs.get(o.tech_name) ?? [], last = list.at(-1);
       if (!list.length) techs.set(o.tech_name, list);
-      if (last && o.time - last.until < 5000) last.until = o.time;
-      else list.push({ time: o.time, until: o.time, name: o.tech_name, text: english('techs', o.tech_name), takes: o.research_ms });
+      if (last && o.time - last.until < 5000 && !(last.done && o.done_ms)) Object.assign(last, { until: o.time, done: last.done ?? o.done_ms });
+      else list.push({ time: o.time, until: o.time, name: o.tech_name, text: english('techs', o.tech_name), takes: o.research_ms, done: o.done_ms });
     }
     p.techs = [...techs.values()].flat();
     // A revolution that leads to no age has its own message, as research has.
@@ -374,7 +386,7 @@ function timeline(r) {
       ...p.ages.filter((a) => a.order).map((a) => withTip(el('div', { className: 'wait', style: `left:${at(a.order.time)};width:${at(a.time - a.order.time)}` }),
         `Advancing to ${AGES[a.age]}`, `${english('techs', a.order.tech_name)}`, `Ordered ${clock(a.order.time)}, reached ${clock(a.time)}`)),
       ...p.cards.map((c) => withTip(el('button', { className: `card ${c.cancelled ? 'gone' : c.done ? 'done' : ''}`, style: `left:${at(c.time)}`, ariaLabel: `${c.text}, ${clock(c.time)}` }),
-        c.text, `Ordered ${clock(c.time)}`, c.cancelled ? 'Cancelled' : c.done ? `Arrived ${clock(c.done)}` : 'The game did not announce its arrival'))));
+        c.text, `Ordered ${clock(c.time)}`, c.cancelled ? 'Cancelled' : c.done ? `Arrived ${clock(c.done)}` : 'The replay does not show whether it arrived'))));
   });
   const minutes = r.end / 60000, step = [1, 2, 5, 10, 20, 30, 60].find((n) => minutes / n <= (innerWidth < 700 ? 6 : 16)) ?? 120;
   const axis = el('div', { className: 'axis' });

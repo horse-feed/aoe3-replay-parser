@@ -213,6 +213,9 @@ pub struct StartingPlayer {
     #[serde(skip)]
     pub card_lists: Vec<Vec<u32>>,
     pub techs: Vec<StartingTech>,
+    /// Ids of all techs that already differ from the game's tech tree for this player.
+    #[serde(skip)]
+    pub changed_techs: Vec<u32>,
 }
 
 /// The ground, as a grid of square tiles. Grids run along z first:
@@ -270,6 +273,9 @@ pub struct ReplayData {
     /// Time and value of checksum 16, objects, in frames where it is not 0.
     #[serde(skip)]
     pub object_checksums: Vec<(u32, u32)>,
+    /// Time and value of checksum 7, techs, of every frame.
+    #[serde(skip)]
+    pub tech_checksums: Vec<(u32, u32)>,
     pub starting_state: StartingState,
     /// The game's own data files, as the replay contains them.
     #[serde(skip)]

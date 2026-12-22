@@ -973,8 +973,9 @@ const ALL_CAMERA: u8 = CAMERA_X | CAMERA_Y | CAMERA_Z | CAMERA_DIRECTION;
 /// Flags of the first frame, counted from the initial marker.
 const FIRST_FRAME_FLAGS: usize = 93;
 
-pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, usize)> {
+pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, Vec<(u32, u32)>, usize)> {
     let mut object_checksums = Vec::new();
+    let mut tech_checksums = Vec::new();
     let mut placing: Vec<usize> = Vec::new();
     let mut chat: Vec<ChatMessage> = Vec::new();
     let mut resigns: Vec<Resign> = Vec::new();
@@ -1095,6 +1096,7 @@ pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Resu
         if sum != 0 {
             object_checksums.push((duration, sum));
         }
+        tech_checksums.push((duration, Reader::from_offset(data, marker_pos + 13 + 7 * 4).read_u32()?));
         // An order takes effect in the next frame. A new building is an object event there;
         // of several buildings ordered in one frame it is not known which ones it means.
         let several = placing.len() > 1;
@@ -1192,7 +1194,7 @@ pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Resu
         }
     }
 
-    Ok((duration, chat, resigns, actions, view, object_checksums, dropped_frames + misaligned_frames))
+    Ok((duration, chat, resigns, actions, view, object_checksums, tech_checksums, dropped_frames + misaligned_frames))
 }
 
 /// Where the recording player's line of sight meets height 0.

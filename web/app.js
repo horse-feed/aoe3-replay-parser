@@ -163,17 +163,24 @@ function confirm(r, player, researches, shipments) {
   }
 }
 
-const amountOf = (t) => `${Math.round(t.amount)} ${t.resource === 'xp' ? 'XP' : t.resource}`;
+const PICTURED = ['food', 'wood', 'coin', 'xp', 'influence'];
 
 /** What a treasure gives, in words. */
 function contents(t) {
   const known = lookup.map.treasures?.[t.name];
-  if (t.resource) return amountOf(t);
+  if (t.resource) return `+${Math.round(t.amount)} ${t.resource === 'xp' ? 'XP' : t.resource}`;
   if (known?.units?.length) {
     const count = Math.max(1, known.units.length > 1 ? 1 : Math.round(t.amount)), list = [...new Set(known.units)].map((u) => english('units', u)).join(', ');
-    return count > 1 ? `${count} ${list}` : list;
+    return `+${count} ${list}`;
   }
-  return t.reward === 'hitpoints' ? `${Math.round((t.amount - 1) * 100)}% more hitpoints` : 'an upgrade';
+  return t.reward === 'hitpoints' ? `+${Math.round((t.amount - 1) * 100)}% hitpoints` : 'Upgrade';
+}
+
+/** The same with the game's picture of the resource. */
+function gain(t) {
+  if (!PICTURED.includes(t.resource)) return contents(t);
+  const name = contents(t).split(' ')[1];
+  return el('span', { className: 'gain' }, `+${Math.round(t.amount)}`, el('img', { src: `gui/${t.resource}.webp`, alt: ` ${name}`, title: name }));
 }
 
 /**
@@ -225,8 +232,7 @@ function prepare(r) {
     p.ageOrders = s.age_ups.map((o) => ({ time: o.time, name: o.tech_name, text: english('techs', o.tech_name), done: p.ages.find((a) => a.order === o)?.time }));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
     p.treasures = r.map.treasures.filter((t) => t.collected_by === p.slot_id).map((t) => ({
-      time: t.collected_ms, text: `Got ${contents(t)} from treasure`, contested: t.contested,
-      name: { food: 'CrateofFood', wood: 'CrateofWood', coin: 'CrateofCoin' }[t.resource] ?? lookup.map.treasures?.[t.name]?.units?.[0],
+      time: t.collected_ms, text: contents(t), treasure: t, contested: t.contested,
     }));
     p.commandCount = total(Object.values(p.commands));
     p.controlGroups = p.commands.control_group ?? 0;
@@ -249,7 +255,7 @@ function events(r) {
       const last = merged.at(-1);
       if (o.count && last?.kind === o.kind && last.text === o.text && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
-    for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, basis: o.contested ? 'Contested' : '' }
+    for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
       : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
@@ -454,7 +460,8 @@ function decks(p) {
 
 /** The picture of what was ordered, or an empty cell. Trades have none. */
 function icon(p, o) {
-  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[['Unit', 'Building', 'Treasure'].includes(o.kind) ? 'units' : 'techs']?.[o.name];
+  if (o.kind === 'Treasure') return el('img', { src: 'gui/treasure.webp', alt: '', width: 26, height: 26 });
+  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' ? 'units' : 'techs']?.[o.name];
   return card || small ? el('img', { src: card ? `cards/${card}.webp` : `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
@@ -464,10 +471,10 @@ function buildOrders(r) {
   const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `✓ ${o.text} reached`)) : order(p, o));
   const order = (p, o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
-    el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.text), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
+    el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.treasure ? gain(o.treasure) : o.text), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
       o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null,
       o.kind === 'Treasure' ? (o.contested ? el('span', { className: 'muted' }, ', contested') : el('span', { className: 'ok' }, ' ✓')) : null,
-      ['Unit', 'Building', 'Treasure'].includes(o.kind) ? null : el('span', { className: 'kind' }, o.kind)));
+      o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
     const cells = r.players.map((p) => {
@@ -642,13 +649,16 @@ function mapView(r) {
       const since = now - (s.collected_ms ?? Infinity);
       if (since > FADE) return;
       if (since >= 0) { // collected: what it gave, rising and fading
-        const text = `+ ${contents(s)}`, y = -6 - 10 * (since / FADE);
+        const img = PICTURED.includes(s.resource) && picture(`gui/${s.resource}.webp`, redraw), text = img ? `+${Math.round(s.amount)}` : contents(s), y = -6 - 10 * (since / FADE);
         g.globalAlpha = Math.min(1, 2 - (2 * since) / FADE); g.font = '600 10px system-ui, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round';
-        g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.strokeText(text, 0, y); g.fillStyle = shade.get(s.collected_by) ?? '#7a5600'; g.fillText(text, 0, y); g.globalAlpha = 1;
+        g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.strokeText(text, 0, y); g.fillStyle = shade.get(s.collected_by) ?? '#7a5600'; g.fillText(text, 0, y);
+        if (img) { const h = 13, w = (h * img.width) / img.height; g.drawImage(img, g.measureText(text).width / 2 + 2, y - h + 2.5, w, h); }
+        g.globalAlpha = 1;
         return;
       }
-      g.beginPath(); g.moveTo(0, -5); g.lineTo(5, 0); g.lineTo(0, 5); g.lineTo(-5, 0); g.closePath();
-      g.fillStyle = '#f0b51f'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); g.fill(); g.strokeStyle = '#7a5600'; g.lineWidth = 0.7; g.stroke();
+      const img = picture('gui/treasure.webp', redraw);
+      g.beginPath(); g.roundRect(-8, -8, 16, 16, 3); g.fillStyle = '#fff'; g.fill();
+      if (img) g.drawImage(img, -7, -7, 14, 14);
     });
     if (layers['Starting units']) {
       for (const o of start) if (!isBase(o)) { dot(g, o.x, o.z, 3, '#fff'); dot(g, o.x, o.z, 2.1, shade.get(o.owner)); }
@@ -716,7 +726,7 @@ function mapView(r) {
     while (count < main.length && main[count].time <= now) count++;
     if (count === shown) return;
     shown = count;
-    feed.replaceChildren(...main.slice(Math.max(0, count - 40), count).reverse().map((e) => row([[clock(e.time), 'n t'], e.player ? label(e.player) : '', el('span', {}, el('span', { className: 'muted' }, `${e.kind}: `), e.text)])));
+    feed.replaceChildren(...main.slice(Math.max(0, count - 40), count).reverse().map((e) => row([[clock(e.time), 'n t'], e.player ? label(e.player) : '', el('span', {}, el('span', { className: 'muted' }, `${e.kind}: `), e.treasure ? gain(e.treasure) : e.text)])));
   };
   const slider = el('input', { type: 'range', min: 0, max: Math.round(r.end), step: 1000, ariaLabel: 'Game time' });
   const out = el('output', {}), button = el('button', { className: 'button' }, 'Play');
@@ -761,7 +771,7 @@ function eventLog(r, file) {
   const draw = () => {
     found = r.events.filter((e) => (!who || String(e.player?.slot_id) === who) && (!kind || e.kind === kind) && (!text || e.text.toLowerCase().includes(text)));
     count.textContent = found.length > LIMIT ? `First ${LIMIT} of ${found.length} events` : `${found.length} events`;
-    holder.replaceChildren(table([['Time', 'n'], 'Player', 'Type', 'Event', ''], found.slice(0, LIMIT).map((e) => row([[clock(e.time), 'n t'], e.player ? label(e.player) : '', [e.kind, 'muted'], e.text, [e.basis, 'muted']]))));
+    holder.replaceChildren(table([['Time', 'n'], 'Player', 'Type', 'Event', ''], found.slice(0, LIMIT).map((e) => row([[clock(e.time), 'n t'], e.player ? label(e.player) : '', [e.kind, 'muted'], e.treasure ? gain(e.treasure) : e.text, [e.basis, 'muted']]))));
   };
   const pick = (name, options, change) => el('select', { ariaLabel: name, onchange: (e) => { change(e.target.value); draw(); } }, ...options.map(([value, label]) => el('option', { value }, label)));
   const csv = () => {

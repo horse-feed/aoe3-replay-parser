@@ -9,7 +9,8 @@ without limit. Those have a purple frame in the game (664 of 668), cards that ca
 twice a red one. Card names are lowercase.
 
 Also writes web/icons/*.webp and web/icons.json, {"units": {name: image}, "techs": {name: image}},
-for units, buildings and technologies with a display name.
+for units, buildings and technologies with a display name, and web/gui/*.webp, the pictures
+of the resources and of a treasure.
 Needs lz4 and Pillow.
 """
 import collections
@@ -30,6 +31,9 @@ from extract_game_data import entries, unpack
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = 96
 ICON_SIZE = 44
+HUD = "resources/images/hud/resource_{}.png"
+GUI = {"food": HUD.format("food"), "wood": HUD.format("wood"), "coin": HUD.format("gold"), "xp": HUD.format("xp"),
+       "influence": HUD.format("influence"), "treasure": "resources/images/icons/post_game/awards_most_treasures.png"}
 
 
 def path_of(element):
@@ -107,6 +111,14 @@ def main():
     image = export({i for group in small.values() for i in group.values()}, "icons", ICON_SIZE)
     small = {kind: {n: image[i] for n, i in sorted(group.items())} for kind, group in small.items()}
     (ROOT / "web/icons.json").write_bytes((json.dumps(small, separators=(",", ":")).replace('",', '",\n') + "\n").encode("utf8"))
+    (ROOT / "web/gui").mkdir(exist_ok=True)
+    for name, path in GUI.items():
+        bar, offset, length = files[path]
+        picture = Image.open(io.BytesIO(unpack(bar[offset:offset + length]))).convert("RGBA")
+        # Without the empty border, so that all look the same size.
+        picture = picture.crop(picture.getchannel("A").point(lambda a: 255 * (a > 40)).getbbox())
+        picture.thumbnail((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
+        picture.save(ROOT / f"web/gui/{name}.webp", "WEBP", quality=85)
     print({kind: len(group) for kind, group in small.items()}, "small icons,", len(set(image.values())), "images")
 
 

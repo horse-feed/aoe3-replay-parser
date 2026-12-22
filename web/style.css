@@ -124,8 +124,8 @@ summary { padding: 14px 20px; cursor: pointer; color: var(--muted); }
 .gain { white-space: nowrap; }
 .gain img { display: inline-block; height: 20px; width: auto; margin-left: 4px; border-radius: 0; vertical-align: -5px; }
 .finish { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
-.line.unsure { color: #6f7988; }
-.line.unsure > img { opacity: .5; }
+.line.unsure { color: #454f5c; }
+.line.unsure > img { opacity: .75; }
 .kind { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
 .reached { margin: 4px -10px; padding: 0 10px; border-radius: 4px; background: #e8f3ec; color: var(--ok); }
 .deckrow { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; padding: 10px 0; }

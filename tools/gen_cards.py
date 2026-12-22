@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SIZE = 96
 ICON_SIZE = 44
 HUD = "resources/images/hud/resource_{}.png"
-GUI = {"food": HUD.format("food"), "wood": HUD.format("wood"), "coin": HUD.format("gold"), "xp": HUD.format("xp"),
+GUI = {"xp": HUD.format("xp"), "food": HUD.format("food"), "wood": HUD.format("wood"), "coin": HUD.format("gold"),
        "influence": HUD.format("influence"), "treasure": "resources/images/icons/post_game/awards_most_treasures.png"}
 
 
@@ -112,12 +112,22 @@ def main():
     small = {kind: {n: image[i] for n, i in sorted(group.items())} for kind, group in small.items()}
     (ROOT / "web/icons.json").write_bytes((json.dumps(small, separators=(",", ":")).replace('",', '",\n') + "\n").encode("utf8"))
     (ROOT / "web/gui").mkdir(exist_ok=True)
+    solid = lambda p: p.getchannel("A").point(lambda a: 255 * (a > 40))
+    area = 0
     for name, path in GUI.items():
         bar, offset, length = files[path]
         picture = Image.open(io.BytesIO(unpack(bar[offset:offset + length]))).convert("RGBA")
-        # Without the empty border, so that all look the same size.
-        picture = picture.crop(picture.getchannel("A").point(lambda a: 255 * (a > 40)).getbbox())
-        picture.thumbnail((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
+        picture = picture.crop(solid(picture).getbbox())
+        covered = solid(picture).histogram()[255]
+        if name == "treasure":
+            picture.thumbnail((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
+        else:  # all cover as much as the crown of the XP does at full height, in pictures of one height
+            area = area or covered * (ICON_SIZE / picture.height) ** 2
+            scale = (area / covered) ** 0.5
+            picture = picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.LANCZOS)
+            sheet = Image.new("RGBA", (picture.width, ICON_SIZE))
+            sheet.paste(picture, (0, (ICON_SIZE - picture.height) // 2))
+            picture = sheet
         picture.save(ROOT / f"web/gui/{name}.webp", "WEBP", quality=85)
     print({kind: len(group) for kind, group in small.items()}, "small icons,", len(set(image.values())), "images")
 

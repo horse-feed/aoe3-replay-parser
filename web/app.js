@@ -215,7 +215,7 @@ function prepare(r) {
     // A game resumed from a save starts in a later age than the settings say.
     p.firstAge = p.ages.length ? p.ages[0].age - 1 : r.resumed_at_ms ? null : first;
     p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1 }));
-    p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1 }));
+    p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1, placed: o.placed, cancelled: o.placed === false }));
     p.cards = s.shipments.map((o) => {
       const place = String(o.card).match(/^(federal )?card #(\d+)$/);
       return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled };
@@ -253,10 +253,10 @@ function events(r) {
     const merged = [];
     for (const o of p.steps) {
       const last = merged.at(-1);
-      if (o.count && last?.kind === o.kind && last.text === o.text && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
+      if (o.count && last?.kind === o.kind && last.text === o.text && last.placed === o.placed && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
     for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
-      : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.cancelled ? 'Cancelled' : 'Order only' });
+      : { time: o.time, player: p, kind: `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count} orders` : o.text, basis: o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
   }
   for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', '), basis: '' });
@@ -472,7 +472,7 @@ function buildOrders(r) {
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `✓ ${o.text} reached`)) : order(p, o));
   const order = (p, o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
     el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.treasure ? gain(o.treasure) : o.text), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
-      o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null,
+      o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, o.placed ? el('span', { className: 'ok' }, ' ✓') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null,
       o.kind === 'Treasure' ? (o.contested ? el('span', { className: 'muted' }, ', contested') : el('span', { className: 'ok' }, ' ✓')) : null,
       o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
   const draw = () => {
@@ -483,7 +483,7 @@ function buildOrders(r) {
       for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
         const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.at(-1);
         if (!slot || !on.has(group(o))) continue;
-        if (last && last.kind === o.kind && last.text === o.text && o.count) last.count += o.count; else slot.push({ ...o });
+        if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && o.count) last.count += o.count; else slot.push({ ...o });
       }
       return byMinute;
     });
@@ -501,6 +501,7 @@ function buildOrders(r) {
       'For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.',
       '“5x” counts every attempt in that minute, so the real number can be lower.',
       'In the limited cases where we can be certain that something occurred, we indicate this with a ✓ and the time.',
+      'A ✓ on a building means that it was placed, not that it was finished.',
       'A treasure is contested if both sides went for it within 30 seconds. It was collected at that time, but possibly by the other player.'),
     el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
@@ -634,7 +635,7 @@ function mapView(r) {
     // The same building clicked again at the same place is one building.
     if (built.some((q) => q[1] === o[1] && q[5] === o[5] && Math.hypot(q[2] - o[2], q[3] - o[3]) < 2)) continue;
     built.push(o);
-    spots.push({ x: o[2], z: o[3], size: 7, from: o[0], layer: 'Buildings placed', lines: [o[5] ? english('units', o[5]) : 'Building', `Ordered ${clock(o[0])} by ${who.get(o[1])}`] });
+    spots.push({ x: o[2], z: o[3], size: 7, from: o[0], layer: 'Buildings placed', lines: [o[5] ? english('units', o[5]) : 'Building', `Placed ${clock(o[0])} by ${who.get(o[1])}`] });
   }
   const start = objects.filter((o) => shade.has(o.owner) && !/^crate/i.test(o.name)), isBase = (o) => /town|TC$|wagon/i.test(o.name);
   for (const o of start) spots.push({ x: o.x, z: o.z, size: isBase(o) ? 9 : 3, from: 0, layer: 'Starting units', lines: [english('units', o.name), `${who.get(o.owner)}, at the start`] });
@@ -753,7 +754,7 @@ function mapView(r) {
     panel('Map', '', body(el('div', { className: 'play' }, button, pace, slider, out),
       el('div', { className: 'controls', style: 'margin-top:8px' }, ...Object.keys(layers).map((name) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => { layers[name] = e.target.checked; draw(); } }), name))), canvas,
       el('div', { className: 'legend', style: 'margin-top:8px' }, ...r.players.map(label), ...[['mine', 'Mine'], ['hunt', 'Animals'], ['berries', 'Berries'], ['fish', 'Fish'], ['site', 'Trading post site']].filter(([k]) => groups.some((s) => s.kind === k)).map(([k, text]) => el('span', {}, el('span', { className: 'key round', style: `--bright:${FRAME[k]}` }), text)))),
-      info('Limitations', 'The map shows orders, not the real positions of units.', 'An arrow goes from where the same units were last sent to where they are sent now. A cross is an attack-move. They fade after 8 seconds.', 'Buildings appear when they are ordered. Some may never have been built, and destroyed ones stay on the map.', 'A red ring is a fight. Its losses are minimums.')),
+      info('Limitations', 'The map shows orders, not the real positions of units.', 'An arrow goes from where the same units were last sent to where they are sent now. A cross is an attack-move. They fade after 8 seconds.', 'Buildings appear when they are placed. Some may never have been finished, and destroyed ones stay on the map.', 'A red ring is a fight. Its losses are minimums.')),
     panel('Events up to this time', '', el('div', { className: 'scroll feed', style: 'max-height:720px', tabIndex: 0 }, el('table', {}, el('thead', {}, row([['Time', 'n'], 'Player', 'Event'], 'th')), feed))))];
 }
 

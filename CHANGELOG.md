@@ -29,6 +29,8 @@ resources, treasures and buildings.
 Collected treasures are read from the checksums of the frames (new spec section 4.6): `collected_ms`, `collected_by` and `contested` of
 each treasure. The demo page shows them in the build orders, the event log and on the map.
 
+Orders to build have `placed`, from the checksums too: whether the foundation was placed.
+
 The new module `fights` finds lost units and fights; the demo page shows them. Command 37 `control_group` was described wrongly:
 type 0 removes units from a group, and the game sends it when a unit dies. `action` is now `add` or `remove`.
 

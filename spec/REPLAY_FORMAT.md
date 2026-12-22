@@ -265,6 +265,9 @@ way. All of them had been clicked before, and none was clicked again. In 234 of 
 treasure catalogue. The player is the one who last sent a unit there, at least a second before: 144 of 145 match the game's message.
 A treasure that is a captive unit is not removed, so it does not show up; the game's message tells.
 
+**Placed buildings**: an order takes effect in the next frame. After an order to build (command 3), checksum 16 of that frame is not 0 if the building was placed:
+4,400 of 4,407 orders in 125 games, against 9% of other frames.
+
 ## 5. Command prefix
 
 Every command starts with this, then its payload:

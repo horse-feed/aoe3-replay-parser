@@ -82,6 +82,7 @@ pub extern "C" fn summary() {
             let kind = match a.command_id {
                 0 if a.details.contains_key("sets_gather_point") => return None,
                 0 => a.details.contains_key("attack_move") as u32,
+                3 if a.details.get("placed").and_then(|v| v.as_bool()) == Some(false) => return None,
                 3 => 2,
                 67 => 1,
                 _ => return None,

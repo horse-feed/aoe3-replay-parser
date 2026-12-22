@@ -926,6 +926,7 @@ const FIRST_FRAME_FLAGS: usize = 93;
 
 pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, usize)> {
     let mut object_checksums = Vec::new();
+    let mut placing: Vec<usize> = Vec::new();
     let mut chat: Vec<ChatMessage> = Vec::new();
     let mut resigns: Vec<Resign> = Vec::new();
     let mut actions: Vec<GameAction> = Vec::new();
@@ -1041,6 +1042,15 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
         if sum != 0 {
             object_checksums.push((duration, sum));
         }
+        // An order takes effect in the next frame. A new building is an object event there;
+        // of several buildings ordered in one frame it is not known which ones it means.
+        let several = placing.len() > 1;
+        for i in placing.drain(..) {
+            if sum == 0 || !several {
+                actions[i].details.insert("placed".into(), Value::Bool(sum != 0));
+            }
+        }
+        let ordered = actions.len();
 
         if let Some(now) = camera_move(duration, eye, forward) {
             if view.camera.last().map_or(true, |c| (c.x, c.z, c.height) != (now.x, now.z, now.height)) {
@@ -1107,6 +1117,8 @@ pub fn parse_commands(data: &[u8], build_number: u32) -> Result<(u32, Vec<ChatMe
                 }
             }
         }
+
+        placing.extend((ordered..actions.len()).filter(|&i| actions[i].command_id == 3));
 
         // 7. Recording player's selection: u8 count, then entity ids
         if complete && cmd_byte & SELECTION != 0 {

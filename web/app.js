@@ -482,7 +482,7 @@ function buildOrders(r) {
   const name = (o) => {
     const node = el('span', { className: o.cancelled ? 'off' : certain(o) ? '' : 'doubt' }, o.treasure ? gain(o.treasure) : o.text);
     if (certain(o)) return node;
-    withTip(node, o.contested ? 'Contested' : 'Not certain', o.contested ? 'Both sides went for this treasure within 30 seconds. The other player may have collected it.' : `The replay records the order, but not ${doubt[o.kind]}.`);
+    withTip(node, o.contested ? 'Contested' : 'Not certain', o.contested ? 'Both sides went for this treasure within 5 seconds of each other. The other player may have collected it.' : `The replay records the order, but not ${doubt[o.kind]}.`);
     node.onclick = node.onfocus;
     return node;
   };
@@ -518,7 +518,7 @@ function buildOrders(r) {
       '“5x” counts every attempt in that minute, so the real number can be lower.',
       'Entries with a dotted underline are not certain. For all others, we can be certain that they occurred.',
       'For a building, this means that it was placed, not that it was finished.',
-      'A treasure is contested if both sides went for it within 30 seconds. It was collected at that time, but possibly by the other player.'),
+      'A treasure is contested if both sides went for it within 5 seconds of each other. It was collected at that time, but possibly by the other player.'),
     el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
   el('div', { className: 'cols' }, ...r.players.map(decks))];

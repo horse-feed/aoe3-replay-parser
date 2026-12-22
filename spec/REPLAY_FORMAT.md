@@ -262,7 +262,8 @@ The table after the compressed data names the values, for example `setResource -
 A checksum cannot be turned back into many values, but a guess can be tested. **Collected treasures**: when checksum 16 is the CRC of
 0x140275E3 and the id of a treasure (section 3), that treasure was collected; the reward is added in the frame before. In 459 games of all builds, 3,906 treasures were found this
 way. All of them had been clicked before, and none was clicked again. In 234 of 236 pickups of the first minute that could be read, checksum 1 has exactly the amount of the
-treasure catalogue. The player is the one who last sent a unit there, at least a second before: 144 of 145 match the game's message.
+treasure catalogue. Collecting takes 3.36 s, so the player is the one who last sent a unit there at least that long before: 170 of 171 match the game's message. The game names the player in a
+message for all rewards but resources (171 of 173), so that is better where it exists.
 A treasure that is a captive unit is not removed, so it does not show up; the game's message tells.
 
 **Placed buildings**: an order takes effect in the next frame. After an order to build (command 3), checksum 16 of that frame is not 0 if the building was placed:

@@ -155,10 +155,10 @@ pub struct Treasure {
     /// Game time at which it was collected, if seen in the checksums.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collected_ms: Option<u32>,
-    /// Slot of the player whose unit was last sent to it before that.
+    /// Slot of the player who did it: named by the game, or else whose unit was last sent to it in time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collected_by: Option<u32>,
-    /// Another player sent a unit to it in the last 30 s before that, so `collected_by` can be wrong.
+    /// Another player sent a unit to it at most 5 s before `collected_by` did, so it may have been them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub contested: bool,
 }

@@ -136,7 +136,8 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
         Ok(state) => result.starting_state = state,
         Err(e) => result.warnings.push(format!("starting map not read: {e}")),
     }
-    checksum::mark_collected(&mut result.starting_state.treasures, &result.object_checksums, &result.actions);
+    let names: Vec<_> = result.players.iter().map(|p| (p.slot_id, p.name.clone())).collect();
+    checksum::mark_collected(&mut result.starting_state.treasures, &result.object_checksums, &result.actions, &result.chat, &names);
     if result.settings.map_name.is_empty() {
         result.settings.map_name = map_state::map_name(&data).unwrap_or_default();
     }

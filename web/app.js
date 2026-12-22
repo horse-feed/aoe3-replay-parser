@@ -25,7 +25,8 @@ function svg(tag, attrs = {}, ...children) {
 const wasm = WebAssembly.compileStreaming(fetch('aoe3_parser.wasm'))
   .catch(async () => WebAssembly.compile(await (await fetch('aoe3_parser.wasm')).arrayBuffer()));
 wasm.catch(() => {}); // reported when a file is opened
-const names = fetch('names.json').then((r) => r.json()).catch(() => ({ units: {}, techs: {} }));
+const json = (file, empty) => fetch(file).then((r) => r.json()).catch(() => empty);
+const names = Promise.all([json('names.json', { ages: [], units: {}, techs: {} }), json('cards.json', { cards: {}, civs: {} })]).then(([texts, cards]) => ({ ...texts, cards }));
 
 /** A new instance per file, so that a crash or a large replay leaves nothing behind. */
 async function open(bytes) {
@@ -82,7 +83,7 @@ const table = (heads, rows, tall) => el('div', { className: tall ? 'scroll tall'
 
 function tip(x, y, ...lines) {
   const box = $('tip');
-  box.replaceChildren(...lines.map((l) => el('div', {}, l)));
+  box.replaceChildren(...lines.filter(Boolean).map((l) => el('div', {}, l)));
   box.hidden = false;
   box.style.left = `${Math.max(4, Math.min(x + 12, innerWidth - box.offsetWidth - 4))}px`;
   box.style.top = `${Math.max(4, Math.min(y + 14, innerHeight - box.offsetHeight - 4))}px`;
@@ -230,16 +231,16 @@ function result(r, p) {
 function players(r) {
   const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : '');
   const group = (text, span, css = 'edge') => el('th', { colSpan: span, className: css }, text);
-  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['Age II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ['Research done', 'n'],
+  const heads = ['Player', 'Team', 'Civilization', ['HC level', 'n'], 'Result', ['Age II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.english ? [['Research done', 'n']] : []),
     ['Commands/min', 'n edge'], ['No groups*', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
     p.team_id > 0 ? String(p.team_id) : '', p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
-    [r.english ? String(p.techs.filter((t) => t.done).length) : '–', 'n'], [rate(p.commandCount), 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
+    ...(r.english ? [[String(p.techs.filter((t) => t.done).length), 'n']] : []), [rate(p.commandCount), 'n edge'], [rate(p.commandCount - p.controlGroups), 'n'],
   ]));
   return panel('Players', 'Results come from resignations. * Commands per minute without control group commands.', el('div', { className: 'scroll wide' }, el('table', {},
-    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group(el('span', {}, 'Announced by the game ', tag('Confirmed')), 5), group(el('span', {}, 'Activity ', tag('Exact')), 2)), row(heads, 'th')),
+    el('thead', {}, el('tr', { className: 'group' }, group('', 5, ''), group(el('span', {}, 'Announced by the game ', tag('Confirmed')), r.english ? 5 : 4), group(el('span', {}, 'Activity ', tag('Exact')), 2)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
 
@@ -267,14 +268,14 @@ function timeline(r) {
 }
 
 /** series: [{ player, values }], one value per minute mark. */
-function chart(heading, trust, note, series, when) {
-  const count = Math.max(...series.map((s) => s.values.length)), W = 400, H = 170, left = 34, right = 8, top = 8, bottom = 20;
+function chart(heading, trust, note, series, when, W = 400) {
+  const count = Math.max(...series.map((s) => s.values.length)), H = 170, left = 34, right = 8, top = 8, bottom = 20;
   const max = Math.max(5, ...series.flatMap((s) => s.values));
   const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((s) => max / s <= 5) ?? 2000, high = Math.ceil(max / step) * step;
   const x = (i) => left + (count < 2 ? 0 : (i / (count - 1)) * (W - left - right)), y = (v) => top + (1 - v / high) * (H - top - bottom);
   const plot = svg('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${heading}. The values are in the table below the charts.` });
   for (let v = 0; v <= high; v += step) plot.append(svg('line', { class: 'grid', x1: left, x2: W - right, y1: y(v), y2: y(v) }), svg('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, String(v)));
-  const every = [1, 2, 5, 10, 20, 30, 60].find((n) => count / n <= 9) ?? 120;
+  const every = [1, 2, 5, 10, 20, 30, 60].find((n) => count / n <= W / 44) ?? 120;
   for (let i = 0; i < count; i += every) plot.append(svg('text', { x: x(i), y: H - 4, 'text-anchor': 'middle' }, String(i)));
   for (const s of series) plot.append(svg('polyline', { class: 'series', style: `stroke:var(--p${hue(s.player)})`, points: s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ') }));
   const hair = svg('line', { y1: top, y2: H - bottom, visibility: 'hidden', style: 'stroke:var(--muted)' });
@@ -308,8 +309,8 @@ function charts(r) {
   const group = (text) => el('th', { colSpan: r.players.length, className: 'edge' }, text);
   const cells = (series, i) => series.map((s, n) => [i < s.values.length ? String(s.values[i]) : '', n ? 'n' : 'n edge']);
   return [
-    el('div', { className: 'two' },
-      chart('Commands per minute', 'Exact', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`),
+    el('div', { className: r.english ? 'two' : '' },
+      chart('Commands per minute', 'Exact', 'Without control groups', commands, (i) => `${i}:00 to ${i + 1}:00`, r.english || innerWidth < 1000 ? 400 : 820),
       r.english ? chart('Research completed', 'Confirmed', 'Running total, without age-ups', research, (i) => `By ${i}:00`) : null),
     el('section', { className: 'panel' }, el('details', { style: 'border:0' }, el('summary', {}, 'Chart values by minute'), el('div', { className: 'scroll tall' }, el('table', {},
       el('thead', {}, el('tr', { className: 'group' }, el('th', {}), group('Commands'), r.english ? group('Research completed') : null),
@@ -327,19 +328,31 @@ const COMMANDS = {
 function commandTable(r) {
   const kinds = [...new Set(r.players.flatMap((p) => Object.keys(p.commands)))].sort((a, b) => total(r.players.map((p) => p.commands[b] ?? 0)) - total(r.players.map((p) => p.commands[a] ?? 0)));
   const readable = (k) => COMMANDS[k] ?? (k[0].toUpperCase() + k.slice(1)).replace(/_/g, ' ');
-  return panel('Commands by type', '', table(['Command', ...r.players.map((p) => [label(p), 'n'])],
-    [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')]), tag('Exact'));
+  return el('section', { className: 'panel' }, el('details', { style: 'border:0' }, el('summary', {}, 'Commands by type'), table(['Command', ...r.players.map((p) => [label(p), 'n'])],
+    [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')])));
 }
 
 const overview = (r) => [facts(r), players(r), timeline(r), ...charts(r), commandTable(r)];
 
 // ---- build orders -----------------------------------------------------------
 
+/** The deck as the home city shows it: by age, with the real card art. Cards that were not ordered are faded. */
 function deck(p) {
-  if (!p.deck) return body(el('span', { className: 'muted' }, p.ai ? 'Replays do not store the decks of AI players.' : 'The deck could not be read.'));
-  const sent = (card) => p.cards.filter((c) => c.card === card && !c.cancelled).map((c) => clock(c.time)).join(', ');
-  return el('details', { style: 'border:0' }, el('summary', {}, `${p.deck.length} cards, ${p.deck.filter(sent).length} ordered`),
-    table(['Card', ['Ordered', 'n']], p.deck.map((card) => row([english('techs', card), [sent(card) || '–', 'n t']]))));
+  const orders = (card) => p.cards.filter((c) => c.card === card && !c.cancelled);
+  const tile = (card) => {
+    const name = card.toLowerCase(), [image, age, amount, limit] = lookup.cards.civs[p.civ]?.[name] ?? lookup.cards.cards[name] ?? [];
+    const text = english('techs', card), sent = orders(card), times = sent.map((c) => clock(c.time)).join(', ');
+    const node = el('div', { className: sent.length ? 'tile sent' : 'tile', tabIndex: 0, role: 'img', ariaLabel: `${text}, ${times ? `ordered ${times}` : 'not ordered'}` },
+      el('div', { className: 'art' }, image ? el('img', { src: `cards/${image}.webp`, alt: '', loading: 'lazy', width: 56, height: 56 }) : el('span', {}, text), amount ? el('b', {}, String(amount)) : null, limit === -1 ? el('i', {}, '∞') : limit > 1 ? el('i', {}, `${limit}×`) : null),
+      sent.length ? el('span', {}, clock(sent[0].time) + (sent.length > 1 ? ` +${sent.length - 1}` : '')) : null);
+    return { age, first: sent[0]?.time, node: withTip(node, text, limit === -1 ? 'Can be sent without limit' : limit > 1 ? `Can be sent ${limit} times` : null, times ? `Ordered ${times}` : 'Not ordered', ...sent.filter((c) => c.done).map((c) => `Arrived ${clock(c.done)} (confirmed)`)) };
+  };
+  const known = new Set(p.deck ?? []), cards = (p.deck ?? []).map(tile);
+  const others = [...new Set(p.cards.filter((c) => !c.cancelled && !known.has(c.card)).map((c) => c.card))].map(tile);
+  const line = (name, list) => (list.length ? el('div', { className: 'deckrow' }, el('span', { className: 'muted' }, name), el('div', {}, ...list.map((c) => c.node))) : null);
+  const note = cards.length ? null : el('p', { className: 'muted' }, 'This replay does not show which deck was used. That is always so for AI players.');
+  return panel(label(p), cards.length ? `Deck: ${cards.length} cards, ${cards.filter((c) => c.first != null).length} ordered, with the time of the first order` : 'Deck',
+    body(note, ...AGES.map((name, age) => line(name, cards.filter((c) => c.age === age))), line('?', cards.filter((c) => c.age == null)), line(cards.length ? 'Other' : 'Sent', others)));
 }
 
 function buildOrders(r) {
@@ -347,7 +360,7 @@ function buildOrders(r) {
   let limit = 10;
   const line = (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}, 'Reached'), el('span', {}, `✓ ${o.text}`)) : order(o));
   const order = (o) => el('div', { className: o.kind === 'Age-up' ? 'line agerow' : 'line' }, el('span', { className: 't' }, clock(o.time)), el('span', { className: 'muted' }, o.kind),
-    el('span', {}, el('span', { className: o.cancelled ? 'off' : '' }, o.text), o.count > 1 ? ' ' : null, o.count > 1 ? el('span', { className: 'muted who' }, `${o.count} orders`) : null,
+    el('span', {}, o.count > 1 ? withTip(el('span', { className: 'several', tabIndex: 0 }, o.text), o.text, `Ordered ${o.count} times in this minute, failed clicks included`) : el('span', { className: o.cancelled ? 'off' : '' }, o.text),
       o.cancelled ? el('span', { className: 'muted' }, ' cancelled') : null, o.done ? ' ' : null, o.done ? el('span', { className: 'ok' }, `✓ ${clock(o.done)}`) : null));
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
@@ -370,9 +383,9 @@ function buildOrders(r) {
   const boxes = kinds.map((k) => el('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }));
   const all = (checked) => el('button', { className: 'button', onclick: () => { boxes.forEach((b, i) => { b.checked = checked; if (checked) on.add(kinds[i]); else on.delete(kinds[i]); }); draw(); } }, checked ? 'All' : 'None');
   draw();
-  return [panel('Build orders', 'Times are when the order was given. ✓: confirmed by the game, with the time it finished. Everything else is unverified: a click that failed and was repeated counts each time, so “14 orders” can mean far fewer units.', holder,
+  return [panel('Build orders', 'Times are when the order was given. ✓: confirmed by the game, with the time it finished. Everything else is unverified: the order may have failed. Dotted underline: ordered more than once in that minute, point at it for the number.', holder,
     tag('Unverified'), el('div', { className: 'controls full' }, range, ...kinds.map((k, i) => el('label', {}, boxes[i], k)), all(true), all(false))),
-  el('div', { className: 'cols' }, ...r.players.map((p) => panel(label(p), 'Deck, with the time each card was ordered', deck(p))))];
+  el('div', { className: 'cols' }, ...r.players.map(deck))];
 }
 
 // ---- map --------------------------------------------------------------------

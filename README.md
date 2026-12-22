@@ -70,4 +70,4 @@ AOE3_REPLAY_DIR="path/to/Savegame" cargo test --release --test corpus -- --ignor
 ## License
 
 [MIT](LICENSE). This project is unofficial and not affiliated with or endorsed by Microsoft. Age of Empires and the names of its units, technologies and
-cards belong to Microsoft.
+cards, and the card art in `web/cards`, belong to Microsoft and are not covered by the license.

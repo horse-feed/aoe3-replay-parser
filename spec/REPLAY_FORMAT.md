@@ -679,9 +679,10 @@ Resign.
 
 | Offset | Type | Field | Description |
 |---|---|---|---|
-| 0 | u32 | `unknown_0` |  |
-| 4 | u32 | `resign_slot_id` | Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player. Use player_slot_id |
-| 8 | bytes x 5 | `unknown_8` |  |
+| 0 | u32 | `out_slot_id` | The player who is out |
+| 4 | u32 | `resign_slot_id` | Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player |
+| 8 | u32 | `count` | Number of players still there, when one dropped out. 0xFFFFFFFF in single player |
+| 12 | u8 | `dropped_out` | 0: the sender resigns. 1: `out_slot_id` left without resigning, and every player still there sends one command about it |
 
 ### Cmd 18 — `garrison` — CONFIRMED
 

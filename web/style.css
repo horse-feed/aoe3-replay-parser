@@ -115,6 +115,11 @@ svg.chart { display: block; width: 100%; height: auto; }
 .series { fill: none; stroke-width: 1.75; stroke-linejoin: round; }
 summary { padding: 14px 20px; cursor: pointer; color: var(--muted); }
 
+.many { max-height: calc(100vh - 80px); }
+.many thead th { position: sticky; top: 0; z-index: 2; }
+.many td:first-child, .many th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
+.many thead th:first-child { z-index: 3; }
+.sides { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .minutes { table-layout: fixed; }
 .minutes th:first-child { width: 84px; }
 .minutes th, .minutes td { padding-inline: 20px; }

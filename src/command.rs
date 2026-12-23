@@ -620,11 +620,12 @@ fn parse_subcommand(
             details.insert("bell".into(), Value::from(if flags.bell_on() { "on" } else { "off" }));
         }
         16 => {
-            // resign - total payload: 13 bytes (4 + 4 + 5)
-            r.skip(4)?;
-            let resign_slot = r.read_u32()?;
-            details.insert("resign_slot_id".into(), Value::from(resign_slot));
-            r.skip(5)?; // 4 (skip) + 4 (read) + 5 (skip) = 13
+            // resign: u32(player who is out) + u32(sender) + u32(count) + u8(1 if that player dropped out).
+            // When a player drops out, everyone still there sends one about that player.
+            details.insert("out_slot_id".into(), Value::from(r.read_u32()?));
+            details.insert("resign_slot_id".into(), Value::from(r.read_u32()?));
+            details.insert("count".into(), Value::from(r.read_u32()?));
+            details.insert("dropped_out".into(), Value::from(r.read_byte()? == 1));
         }
         19 => {
             // tribute: 17 bytes = u32(resource_type) + u32(recipient_slot) + f32(amount) + f32(tax_amount) + u8(1 on the first resource of one send, 0 on the others)
@@ -1148,13 +1149,13 @@ pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Resu
                         // Check if the last action was a resign
                         if let Some(last) = actions.last() {
                             if last.command_id == 16 {
-                                // The sender is the player resigning. The payload's
-                                // resign_slot_id is the same slot in multiplayer
-                                // (108/108) but 0xFFFFFFFF in single player.
-                                resigns.push(Resign {
-                                    slot_id: last.player_slot_id,
-                                    time: duration,
-                                });
+                                // The sender is the player resigning, unless it reports that another dropped out.
+                                let dropped_out = last.details["dropped_out"] == Value::from(true);
+                                let out = last.details["out_slot_id"].as_u64().map_or(0, |s| s as u32);
+                                let slot_id = if dropped_out { out } else { last.player_slot_id };
+                                if !resigns.iter().any(|r| r.slot_id == slot_id) {
+                                    resigns.push(Resign { slot_id, time: duration, dropped_out });
+                                }
                             }
                         }
                     }

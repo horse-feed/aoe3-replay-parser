@@ -123,6 +123,8 @@ pub struct GameAction {
 pub struct Resign {
     pub slot_id: u32,
     pub time: u32,
+    /// The player's connection ended, which the others report, instead of a resignation.
+    pub dropped_out: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]

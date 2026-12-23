@@ -107,7 +107,7 @@ const AGES = ['I', 'II', 'III', 'IV', 'V'];
 const FLARE = /^(-?\d+\.\d{6} ){3}\d+$/; // a map flare is sent as a message with the place
 
 /** Messages of the game itself. Those stamped 0 can be left over from the match before. */
-const announcements = (r) => r.chat.filter((m) => m.from_id === 0 && m.time > 0 && m.message).map((m) => ({ ...m, text: plain(m.message) }));
+const announcements = (r) => r.chat.filter((m) => m.from_id === 0 && m.time > 0 && m.message && !FLARE.test(m.message)).map((m) => ({ ...m, text: plain(m.message) }));
 
 /** When each age was reached, as the game announced it in any of its languages, with the order that led to it. */
 function agesReached(r, player) {
@@ -233,7 +233,7 @@ function rescues(r) {
 const OTHER = {
   ransom_confirm: () => 'Ransom explorer', trade_monopoly: () => 'Start Trade Monopoly',
   set_trade_route_resource: (o) => `Trade route: ${o.resource === 'xp' ? 'XP' : /^[a-z]+$/.test(o.resource) ? o.resource : english('units', o.resource ?? 'unknown')}`,
-  tribute: (o) => `Tribute ${o.amount} ${o.resource}`, lombard_deposit: (o) => `Deposit ${o.amount} ${o.resource} in Lombard`,
+  tribute: (o, r) => { const to = r.players.find((p) => p.slot_id === o.to); return `Tribute ${o.amount} ${o.resource}${to ? ` to ${title(to)}` : ''}`; }, lombard_deposit: (o) => `Deposit ${o.amount} ${o.resource} in Lombard`,
 };
 
 /** Works out everything the views share, once per replay. */
@@ -273,7 +273,7 @@ function prepare(r) {
     p.techs = [...techs.values()].flatMap((list) => (list.some((o) => o.done) ? list.filter((o) => o.done) : list.slice(0, 1)));
     p.trades = s.market_trades.map((o) => ({ time: o.time, text: `${o.action === 'buy' ? 'Buy' : 'Sell'} ${o.amount} ${o.resource}` }));
     p.trades.push(...s.livestock_sales.map((o) => ({ time: o.time, text: `Sell livestock for ${o.resource}`, livestock: true })));
-    p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o) ?? o.order, count: 1, sure: o.order === 'ransom_confirm' }));
+    p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o, r) ?? o.order, count: 1, sure: o.order === 'ransom_confirm' }));
     p.called = s.called_units.map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), sure: true }));
     // Units that a checksum proves to have come out of a building. Many others are missing.
     p.made = p.production.map((o) => ({ time: o.time_ms, name: o.unit, text: english('units', o.unit), count: o.count, sure: true, shipped: o.source === 'shipment' }));
@@ -303,7 +303,7 @@ function events(r) {
     }
     for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
       : { time: o.time, player: p, kind: o.sure && o.kind !== 'Other' ? o.kind : `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count}${o.sure ? '' : ' orders'}` : o.text, basis: o.sure ? '' : o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
-    if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: 'Resigned', basis: '' });
+    if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: p.dropped_out ? 'Left the game' : 'Resigned', basis: '' });
   }
   for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: `Until ${clock(f.end)}: ${f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', ')}`, basis: '' });
   for (const m of r.said) {
@@ -355,23 +355,23 @@ function facts(r) {
 const won = (r, p) => Boolean(r.winner && (r.winner.slot_id === p.slot_id || (r.winner.team_id != null && r.winner.team_id === p.team_id)));
 
 function result(r, p) {
-  if (p.resigned) return `Resigned ${clock(p.resign_time)}`;
+  if (p.resigned) return `${p.dropped_out ? 'Left' : 'Resigned'} ${clock(p.resign_time)}`;
   return r.winner ? (won(r, p) ? 'Won' : 'Lost') : 'Not recorded';
 }
 
 function players(r) {
   const minutes = r.duration_seconds / 60, rate = (n) => (minutes ? (n / minutes).toFixed(0) : ''), teams = r.players.length > 2;
   const group = (text, span, css = 'edge') => el('th', { colSpan: span, className: css }, text);
-  const heads = ['Player', ...(teams ? ['Team'] : []), 'Civilization', ['HC level', 'n'], 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.confirms ? [['Research', 'n edge']] : []),
+  const heads = ['Player', ...(teams ? ['Team'] : []), 'Civilization', ...(teams ? [] : [['HC level', 'n']]), 'Result', ['II', 'n edge'], ['III', 'n'], ['IV', 'n'], ['V', 'n'], ...(r.confirms ? [['Research', 'n edge']] : []),
     [withTip(el('span', { tabIndex: 0 }, 'Commands/min'), 'Commands/min', 'Without control groups'), r.confirms ? 'n' : 'n edge'], ['Units lost', 'n']];
   const rows = r.players.map((p) => row([
     el('span', {}, label(p), p.clan ? el('span', { className: 'muted' }, ` [${plain(p.clan)}]`) : null, p.ai ? el('span', { className: 'muted' }, ' AI') : null),
-    ...(teams ? [p.team_id > 0 ? String(p.team_id) : ''] : []), p.civ, [p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n'], won(r, p) ? el('span', { className: 'won' }, 'Won') : result(r, p),
+    ...(teams ? [p.team_id > 0 ? String(p.team_id) : ''] : []), p.civ, ...(teams ? [] : [[p.home_city_level && p.home_city_level < 1000 ? String(p.home_city_level) : '', 'n']]), won(r, p) ? el('span', { className: 'won' }, 'Won') : result(r, p),
     ...[1, 2, 3, 4].map((age) => { const a = p.ages.find((x) => x.age === age); return [a ? clock(a.time) : '–', age === 1 ? 'n edge' : 'n']; }),
     ...(r.confirms ? [[String(p.techs.filter((t) => t.done).length), 'n edge']] : []), [rate(p.commandCount - p.controlGroups), r.confirms ? 'n' : 'n edge'], [r.lost[p.slot_id] ? `≥ ${r.lost[p.slot_id]}` : '–', 'n'],
   ]));
   return panel('Players', '', el('div', { className: 'scroll wide' }, el('table', {},
-    el('thead', {}, el('tr', { className: 'group' }, group('', teams ? 5 : 4, ''), group('Age reached', 4), group('Activity', r.confirms ? 3 : 2)), row(heads, 'th')),
+    el('thead', {}, el('tr', { className: 'group' }, group('', 4, ''), group('Age reached', 4), group('Activity', r.confirms ? 3 : 2)), row(heads, 'th')),
     el('tbody', {}, ...rows))));
 }
 
@@ -453,6 +453,13 @@ function trained(r) {
 
 function fights(r) {
   if (!r.fights.length) return null;
+  if (r.players.length > 3) { // a column per player would be too wide
+    const by = new Map(r.players.map((p) => [p.slot_id, p]));
+    const rows = r.fights.map((f) => row([[`${clock(f.start)} – ${clock(f.end)}`, 'n t'],
+      [el('div', { className: 'sides' }, ...f.sides.filter((s) => s.lost && by.has(s.slot_id)).map((s) => el('span', {}, label(by.get(s.slot_id)), ` ≥ ${s.lost}`))), 'edge'],
+      [el('button', { className: 'link', onclick: () => r.showMap(f.start) }, 'Show on map'), 'edge n']]));
+    return panel('Fights', '', el('div', { className: 'scroll tall', tabIndex: 0 }, el('table', {}, el('thead', {}, row([['Time', 'n'], ['Units lost', 'edge'], ['', 'edge']], 'th')), el('tbody', {}, ...rows))), info(...LOSSES));
+  }
   const rows = r.fights.map((f) => row([[`${clock(f.start)} – ${clock(f.end)}`, 'n t'],
     ...r.players.map((p) => {
       const side = f.sides.find((s) => s.slot_id === p.slot_id);
@@ -494,7 +501,7 @@ function chart(heading, note, series, when, W = 580) {
     const box = plot.getBoundingClientRect(), next = Math.min(count - 1, Math.max(0, $('tip').hidden ? 0 : at + move));
     show(next, box.left + (x(next) / W) * box.width, box.top + 10);
   };
-  return panel(heading, note, body(plot));
+  return panel(heading, note, body(plot), series.length > 2 && el('div', { className: 'legend' }, ...series.map((s) => label(s.player))));
 }
 
 function charts(r) {
@@ -597,7 +604,7 @@ function buildOrders(r) {
   const name = (o) => {
     const node = el('span', { className: o.cancelled ? 'off' : certain(o) ? '' : 'doubt' }, o.treasure ? gain(o.treasure) : o.text);
     if (certain(o)) return node;
-    withTip(node, o.contested ? 'Contested' : 'Not certain', o.contested ? 'Both sides went for this treasure within 5 seconds of each other. The other player may have collected it.' : `The replay records the order, but not ${o.livestock ? sale : doubt[o.kind]}.`);
+    withTip(node, o.contested ? 'Contested' : 'Not certain', o.contested ? (r.players.length > 2 ? 'Several players went for this treasure within 5 seconds of each other. Another of them may have collected it.' : 'Both players went for this treasure within 5 seconds of each other. The other one may have collected it.') : `The replay records the order, but not ${o.livestock ? sale : doubt[o.kind]}.`);
     node.onclick = node.onfocus;
     return node;
   };
@@ -606,9 +613,10 @@ function buildOrders(r) {
       o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, ' ', o.done ? el('span', { className: 'finish' }, `${o.kind === 'Shipment' ? 'arrived' : 'done'} ${clock(o.done)}`) : null,
       o.contested ? el('span', { className: 'muted' }, ', contested') : null, ' ',
       o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
+  let shown = r.players;
   const draw = () => {
     const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
-    const cells = r.players.map((p) => {
+    const cells = shown.map((p) => {
       const byMinute = Array.from({ length: minutes }, () => []);
       const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
       for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
@@ -618,13 +626,16 @@ function buildOrders(r) {
       }
       return byMinute;
     });
-    if (r.resumed_at_ms) rows.push(row([['Start', 't'], ...r.players.map((p) => el('div', {}, ...owned(r, p)))]));
-    for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c, i) => el('div', {}, ...c[m].map(line(r.players[i]))))]));
-    holder.replaceChildren(el('div', { className: 'scroll' }, el('table', { className: 'minutes', style: `min-width:${84 + 250 * r.players.length}px` },
-      el('thead', {}, row(['Minute', ...r.players.map((p) => [label(p), 'edge'])], 'th')), el('tbody', {}, ...rows))));
+    if (r.resumed_at_ms) rows.push(row([['Start', 't'], ...shown.map((p) => el('div', {}, ...owned(r, p)))]));
+    for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c, i) => el('div', {}, ...c[m].map(line(shown[i]))))]));
+    holder.replaceChildren(el('div', { className: shown.length > 3 ? 'scroll many' : 'scroll', tabIndex: shown.length > 3 ? 0 : -1 }, el('table', { className: 'minutes', style: `min-width:${84 + 250 * shown.length}px` },
+      el('thead', {}, row(['Minute', ...shown.map((p) => [label(p), 'edge'])], 'th')), el('tbody', {}, ...rows))));
   };
   const range = el('select', { ariaLabel: 'Part of the game', onchange: (e) => { limit = Number(e.target.value); draw(); } },
     ...[[5, 'First 5 minutes'], [10, 'First 10 minutes'], [15, 'First 15 minutes'], [1e9, 'Whole game']].map(([v, text]) => el('option', { value: v, selected: v === limit }, text)));
+  const teams = [...new Set(r.players.map((p) => p.team_id))], groups = [['All players', r.players],
+    ...(teams.length > 1 && teams.length < r.players.length ? teams.map((t) => [`Team ${t}`, r.players.filter((p) => p.team_id === t)]) : []), ...r.players.map((p) => [title(p), [p]])];
+  const who = r.players.length > 2 && el('select', { ariaLabel: 'Players', onchange: (e) => { shown = groups[e.target.value][1]; draw(); } }, ...groups.map(([text], i) => el('option', { value: i }, text)));
   const boxes = names.map((k) => el('input', { type: 'checkbox', checked: on.has(k), onchange: (e) => { if (e.target.checked) on.add(k); else on.delete(k); draw(); } }));
   const all = (checked) => el('button', { className: 'button', onclick: () => { boxes.forEach((b, i) => { b.checked = checked; if (checked) on.add(names[i]); else on.delete(names[i]); }); draw(); } }, checked ? 'All' : 'None');
   draw();
@@ -635,8 +646,8 @@ function buildOrders(r) {
       'Entries with a dotted underline are not certain. For all others, we can be certain that they occurred.',
       'For a building, this means that it was placed, not that it was finished.',
       '“Trained units” shows units that certainly came out, at that time. Many others are missing.',
-      'A treasure is contested if both sides went for it within 5 seconds of each other. It was collected at that time, but possibly by the other player.'),
-    el('div', { className: 'controls full' }, range, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
+      'A treasure is contested if two players went for it within 5 seconds of each other. It was collected at that time, but possibly by the other one.'),
+    el('div', { className: 'controls full' }, range, who || null, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
   el('div', { className: 'cols' }, ...r.players.map(decks))];
 }

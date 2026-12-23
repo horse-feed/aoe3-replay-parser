@@ -136,6 +136,9 @@ pub struct OtherOrder {
     pub resource: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount: Option<i64>,
+    /// Who gets a tribute.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<u64>,
 }
 
 fn other_orders(player_actions: &[&GameAction]) -> Vec<OtherOrder> {
@@ -147,6 +150,7 @@ fn other_orders(player_actions: &[&GameAction]) -> Vec<OtherOrder> {
             order: a.command_name.to_string(),
             resource: text("resource_name").or_else(|| text("crate_proto_name")),
             amount: a.details.get("amount").and_then(|v| v.as_f64()).map(|v| v.round() as i64),
+            to: get_detail_u64_opt(&a.details, "recipient_slot"),
         };
         // A trade route sends one command per selected Trading Post.
         let repeat = a.command_id == 57 && list.iter().rev().any(|o| o.order == order.order && o.resource == order.resource && a.time - o.time < REPEAT_CLICK_MS);
@@ -369,7 +373,7 @@ mod tests {
     }
 
     fn resigned(slots: &[u32]) -> Vec<Resign> {
-        slots.iter().map(|&slot_id| Resign { slot_id, time: 0 }).collect()
+        slots.iter().map(|&slot_id| Resign { slot_id, time: 0, dropped_out: false }).collect()
     }
 
     #[test]

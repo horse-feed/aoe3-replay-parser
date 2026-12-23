@@ -902,9 +902,10 @@
       "status": "confirmed",
       "summary": "Resign.",
       "payload": [
-        {"name": "unknown_0", "type": "u32"},
-        {"name": "resign_slot_id", "type": "u32", "doc": "Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player. Use player_slot_id"},
-        {"name": "unknown_8", "type": "bytes", "count": 5}
+        {"name": "out_slot_id", "type": "u32", "doc": "The player who is out"},
+        {"name": "resign_slot_id", "type": "u32", "doc": "Same as player_slot_id in multiplayer, 0xFFFFFFFF in single player"},
+        {"name": "count", "type": "u32", "doc": "Number of players still there, when one dropped out. 0xFFFFFFFF in single player"},
+        {"name": "dropped_out", "type": "u8", "doc": "0: the sender resigns. 1: out_slot_id left without resigning, and every player still there sends one command about it"}
       ],
       "seen_in_builds": [132601, 132912, 134624, 135159, 136097, 149565, 151394, 152776, 154583, 155704, 158402, 158884, 160787, 161253, 169326, 170418, 174943, 178653, 181902, 185617, 187932, 192285, 194071, 194799, 197298, 199293, 201020, 201696, 205665, 207050, 208935, 214822, 226593, 234693, 254934, 270052, 305820, 357687, 386756, 608630],
       "examples": [
@@ -926,8 +927,9 @@
             "resign_slot_id": 4294967295,
             "selected_count": 0,
             "selected_ids": [],
-            "unknown_0": 1,
-            "unknown_8": "ffffffff00",
+            "out_slot_id": 1,
+            "count": 4294967295,
+            "dropped_out": 0,
             "unknown_a": 1,
             "unknown_c": [4294967295, 4294967295, 3],
             "unknown_d": "00",

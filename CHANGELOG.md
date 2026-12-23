@@ -9,6 +9,9 @@ or none if the deck held a card that was removed later. `lookup::builds` is gone
 Orders of technologies, ages and shipments have `done_ms`, the time of completion, if a checksum of the replay proves it (`src/tech_checksum.rs`, spec section 4.6). This does not
 depend on the language of the game. A missing `done_ms` does not mean that the order failed. Needs a replay that contains the game's data files, build 201020 or later.
 
+A player whose connection ended (command 16 with its last byte 1) was mistaken for the winner, and those who stayed for players who resigned. `resigns` now has `dropped_out`.
+Shipments of games that start in a late age are proven by the checksums as well. Tributes say who gets them.
+
 Players have `production`: units that certainly came out of a building, with time, number, whether they were trained or shipped, and the building if its id is known
 (`src/unit_checksum.rs`, spec section 4.6). About one in four ordered units is proven this way. A unit that is not listed may well have been made. Orders are not marked.
 

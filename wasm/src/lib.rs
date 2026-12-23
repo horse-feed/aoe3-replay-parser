@@ -77,7 +77,7 @@ pub extern "C" fn summary() {
                 "usual_start": r.starting_state.players.iter().any(|s| s.slot_id == p.slot_id && s.handicap == 1.0
                     && s.resources.food + s.resources.wood + s.resources.coin + s.resources.xp == 0.0 && (1..=7).contains(&s.population)),
                 "starting_age": r.starting_state.players.iter().find(|s| s.slot_id == p.slot_id).map(|s| s.age),
-                "resigned": p.resigned, "resign_time": p.resign_time,
+                "resigned": p.resigned, "resign_time": p.resign_time, "dropped_out": r.resigns.iter().any(|q| q.slot_id == p.slot_id && q.dropped_out),
                 "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),
                 "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX), "production": p.production,
                 "commands": commands, "commands_per_minute": minutes, "decks": decks, "card_facts": cards,

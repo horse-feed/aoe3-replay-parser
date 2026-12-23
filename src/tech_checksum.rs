@@ -641,7 +641,8 @@ fn orders(replay: &ReplayData, ids: &HashMap<String, usize>) -> Vec<Order> {
     replay.actions.iter().enumerate().filter_map(|(index, a)| {
         let (key, card) = match a.command_id { 1 => ("tech_name", false), 2 => ("card_name", true), _ => return None };
         let tech = *ids.get(&a.details.get(key)?.as_str()?.to_ascii_lowercase())?;
-        let takes = (replay.files.tech_tree.techs[tech].research_points * 1000.0) as u32;
+        // A shipment takes 40 s, but mostly 13 s if the game starts in a late age, as in a deathmatch.
+        let takes = if card && replay.settings.starting_age_id >= 3 { 12_800 } else { (replay.files.tech_tree.techs[tech].research_points * 1000.0) as u32 };
         Some(Order { index, time: a.time, what: Completed { slot: a.player_slot_id, tech, card }, takes })
     }).collect()
 }

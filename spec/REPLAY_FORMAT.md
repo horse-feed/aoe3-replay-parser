@@ -332,6 +332,7 @@ The table after the compressed data names the values, for example `setResource -
 | Checksum | Values |
 |---|---|
 | 1 | Resource gains: u32 resource (0 coin, 1 wood, 2 food), f32 new amount, u32 0, f32 old amount |
+| 6 | World: length and time of the frame, a random number, then objects that were made, see below |
 | 7 | Technologies: a listing for every player, and the effects of what was completed, see below |
 | 16 | Objects created, removed and so on: 0x140275E3, u32 object id |
 
@@ -344,6 +345,33 @@ A treasure that is a captive unit is not removed, so it does not show up; the ga
 
 **Placed buildings**: an order takes effect in the next frame. After an order to build (command 3), checksum 16 of that frame is not 0 if the building was placed:
 4,400 of 4,407 orders in 125 games, against 9% of other frames.
+
+**Units made**: checksum 6 can prove that units came out of a building (`src/unit_checksum.rs`). Its values, all as 4 bytes:
+
+| Value | |
+|---|---|
+| u32 | Milliseconds since the last frame |
+| u32 | A random number below 32768 |
+| u32 | Time of the last frame, counted with the first frame (35 ms in single player, 100 ms in multiplayer) |
+| u32 unit type, f32 x, f32 y, f32 z, u32 1 | For each object made, in order. Other events add values that are not decoded |
+
+In about nine of ten frames nothing was made. Only the random number is unknown then, so it can be read, and with it the state of the generator: `s = (s * 214013 + 2531011) mod 2^31`,
+the number is `s >> 16`. Followed from frame to frame, this leaves few possible random numbers for the frames between.
+
+A unit appears exactly where its building stands, before it walks out. Place and height of a building must be exact, all 32 bits. Those of the start are in
+section 3.7 and x and z of others in the order (command 3; for command 79, those of the socket). The height is not recorded. It is near the mean of the terrain corners under
+the building, exactly the mean if the ground there is level, and a multiple of 0.5, mostly -1, for a dock. The checksum can be solved for it: the right height is
+the one that explains several frames. Units come in batches of 1 to 5, or 10.
+
+A **shipment** adds the units of its card (effects `FreeHomeCityUnit...` of `techtree`) in the same way at the Town Center or another building, usually 40.0 s after the
+order. Villagers of a shipment look like trained ones, and a batch of 5 trained cavalry like a card with 5, so shipments must be tested first, and one whose arrival checksum 7
+does not prove counts only at 40.0 s if the same units were also being trained there.
+
+Test: in frames with new objects, checksum 16 has their ids, and later orders show who owns these ids. In 136 games of builds 201696 to 386756, 7,827 of 9,826 frames could
+be compared this way, and the owner was the same in all of them. With the checksums changed at random, three runs gave 0, 4 and 5 false frames.
+
+Limits: a missing match means **nothing**. About a quarter of the units ordered are found; the rest came out in a frame with other events, or of a building whose height was not found. When two players
+built in the same place, such as a Trading Post that was lost and rebuilt, nothing tells whose units they are, so none are listed. Units from abilities, treasures and the like are not covered.
 
 **Completed technologies, ages and shipments**: checksum 7 covers the technologies of all players, so a completion can be proven and timed to the frame
 (`src/tech_checksum.rs`). All of the following comes from comparing computed values; what a flag means is known from its name only.

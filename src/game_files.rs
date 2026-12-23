@@ -129,6 +129,18 @@ pub struct Technology {
     pub adds_cards: Vec<String>,
 }
 
+/// What matters here about a unit or building.
+#[derive(Debug, Clone, Default)]
+pub struct UnitData {
+    pub name: String,
+    pub train_seconds: f32,
+    pub moves: bool,
+    /// Half its size in x and z.
+    pub radius: [f32; 2],
+    /// Units it can make.
+    pub trains: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GameFiles {
     /// (ability, the unit it belongs to); the position is the id in the replay.
@@ -144,6 +156,12 @@ pub struct GameFiles {
     research_ms: HashMap<String, u32>,
     /// Cards that a technology adds, by name in lower case.
     added_cards: HashMap<String, Card>,
+    /// All units and buildings; the position is the id. For the checksums.
+    #[serde(skip)]
+    pub units: Vec<UnitData>,
+    /// Units that a technology or card brings, in the order of the file: (unit, number).
+    #[serde(skip)]
+    card_units: HashMap<String, Vec<(String, u32)>>,
     /// The whole tech tree, for the checksums.
     #[serde(skip)]
     pub tech_tree: TechTree,
@@ -162,7 +180,7 @@ impl GameFiles {
             // Most documents are of no use here; the first element name tells what one is.
             let mut names = Cursor { data: bytes, pos: 20 };
             let Some(kind) = names.text().filter(|t| t.len() < 80).map(decode) else { continue };
-            if !matches!(kind.as_str(), "abilities" | "powers" | "protounitcommands" | "civs" | "homecity" | "techtree") {
+            if !matches!(kind.as_str(), "abilities" | "powers" | "protounitcommands" | "civs" | "homecity" | "techtree" | "proto") {
                 continue;
             }
             let Some(doc) = Document::read(bytes) else { continue };
@@ -179,12 +197,14 @@ impl GameFiles {
                         doc.children(c, "agetech").filter_map(|a| Some((doc.text(a, "age")?, doc.text(a, "tech")?))).collect()
                     }).collect();
                 }
+                "proto" => files.units = unit_data(&doc),
                 "homecity" => if let Some(civ) = doc.text(&doc.root, "civ") {
                     homes.insert(civ.to_ascii_lowercase(), home_city(&doc));
                 },
                 _ => {
                     (files.technologies, files.added_cards) = technologies(&doc);
                     files.tech_tree.techs = tech_tree(&doc);
+                    files.card_units = card_units(&doc);
                     files.research_ms = doc.children(&doc.root, "tech").filter_map(|t| {
                         Some((doc.attribute(t, "name")?, (doc.text(t, "researchpoints")?.parse::<f64>().ok()? * 1000.0) as u32))
                     }).filter(|t| t.1 > 0).collect();
@@ -212,6 +232,10 @@ impl GameFiles {
     /// Drops the lists whose positions meant something else in builds before this one.
     pub fn forget_moved_lists(&mut self) {
         (self.abilities, self.powers, self.civs) = Default::default();
+    }
+
+    pub fn card_units(&self, name: &str) -> &[(String, u32)] {
+        self.card_units.get(name).map_or(&[], |u| u)
     }
 
     /// Puts a card that older builds still had back in its place, before the card `before` of the same home city.
@@ -321,6 +345,30 @@ fn technologies(doc: &Document) -> (HashMap<String, Technology>, HashMap<String,
         }
     }
     (found, added)
+}
+
+fn unit_data(doc: &Document) -> Vec<UnitData> {
+    doc.children(&doc.root, "unit").map(|u| {
+        // The largest building measures 10.
+        let value = |key: &str, most: f32| doc.text(u, key).and_then(|t| t.parse::<f32>().ok()).map_or(0.0, |v| v.max(0.0).min(most));
+        UnitData {
+            name: doc.attribute(u, "name").unwrap_or_default(),
+            train_seconds: value("trainpoints", 10_000.0),
+            moves: value("maxvelocity", 1.0) > 0.0,
+            radius: [value("obstructionradiusx", 30.0), value("obstructionradiusz", 30.0)],
+            trains: doc.children(u, "train").map(|t| decode(t.text).trim().to_string()).collect(),
+        }
+    }).collect()
+}
+
+fn card_units(doc: &Document) -> HashMap<String, Vec<(String, u32)>> {
+    doc.children(&doc.root, "tech").filter_map(|tech| {
+        let units: Vec<_> = doc.children(tech, "effects").flat_map(|e| doc.children(e, "effect"))
+            .filter(|e| doc.attribute(e, "subtype").is_some_and(|s| s.starts_with("FreeHomeCityUnit")))
+            .filter_map(|e| Some((doc.attribute(e, "unittype")?, doc.attribute(e, "amount")?.parse::<f32>().ok()? as u32)))
+            .filter(|u| u.1 > 0).collect();
+        (!units.is_empty()).then(|| Some((doc.attribute(tech, "name")?, units)))?
+    }).collect()
 }
 
 fn tech_tree(doc: &Document) -> Vec<TreeTech> {

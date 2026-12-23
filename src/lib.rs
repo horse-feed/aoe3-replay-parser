@@ -24,6 +24,7 @@ pub mod shipment;
 pub mod fights;
 pub mod checksum;
 pub mod tech_checksum;
+pub mod unit_checksum;
 pub mod map_state;
 
 use error::Result;
@@ -113,7 +114,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
         files = game_files::GameFiles::old();
         result.warnings.push("this replay is from a build that did not store the game's data files yet: some shipments may have the name of another card".into());
     }
-    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, tech_checksums, dropped_frames) = command::parse_commands(&data, build, &files)?;
+    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, tech_checksums, world_checksums, dropped_frames) = command::parse_commands(&data, build, &files)?;
     if dropped_frames > 0 {
         result.warnings.push(format!(
             "{dropped_frames} frames could not be read to the end, so commands may be missing"
@@ -134,6 +135,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     result.recorder_view = recorder_view;
     result.object_checksums = object_checksums;
     result.tech_checksums = tech_checksums;
+    result.world_checksums = world_checksums;
 
     // Resolve IDs using embedded name tables
     let (replay_proto, replay_tech) = name_table::extract_name_tables(&data);
@@ -221,6 +223,11 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     }
     result.files = files;
     tech_checksum::mark_done(&mut result, &name_table::units_and_types(&data));
+    for (slot, made) in unit_checksum::find(&result) {
+        if let Some(player) = result.players.iter_mut().find(|p| p.slot_id == slot) {
+            player.production.push(made);
+        }
+    }
 
     // Mark resigned players
     for resign in &result.resigns {

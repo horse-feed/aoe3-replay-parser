@@ -166,11 +166,6 @@ canvas { display: block; width: min(100%, max(340px, 100vh - 330px)); margin: 16
 #tip:has(> div:nth-child(4)) { max-width: min(400px, calc(100vw - 16px)); }
 #tip:has(> div:nth-child(4)) > div + div { margin-top: 8px; }
 
-.made { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-items: start; }
-.made > div + div { border-left: 1px solid var(--line); }
-.unit { display: inline-flex; align-items: center; gap: 10px; }
-.made td { vertical-align: middle; }
-.unit img { border-radius: 4px; }
 @media (max-width: 1000px) { .two, .stage { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
   :root { --side: 14px; }

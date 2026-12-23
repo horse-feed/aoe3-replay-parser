@@ -433,24 +433,6 @@ function timeline(r) {
 const LOSSES = ['Limitations', 'A unit counts as lost when the game removes it from its control group, or when it is missing from its group’s next order, and it never appears again.',
   'The numbers are minimums, because units without a control group often leave no trace.', 'In a test with 296 games, about 1 in 150 units counted as lost was still alive.'];
 
-/** Units per player that certainly came out of a building, most first. */
-function trained(r) {
-  if (!r.players.some((p) => p.made.length)) return null;
-  const least = (n) => [n ? `≥ ${n}` : '–', 'n'];
-  return panel('Units trained', '', el('div', { className: 'made' }, ...r.players.map((p) => {
-    const units = new Map();
-    for (const o of p.made) {
-      if (/crate/i.test(o.name)) continue;
-      const unit = units.get(o.text) ?? units.set(o.text, { name: o.name, trained: 0, shipped: 0 }).get(o.text);
-      unit[o.shipped ? 'shipped' : 'trained'] += o.count;
-    }
-    const most = [...units].sort(([, a], [, b]) => b.trained + b.shipped - a.trained - a.shipped);
-    return table([label(p), ['Trained', 'n'], ['From shipments', 'n']],
-      most.map(([text, u]) => row([el('span', { className: 'unit' }, icon(p, { kind: 'Unit', name: u.name }), text), least(u.trained), least(u.shipped)])));
-  })), info('Limitations', 'The replay does not record directly which units came out. These were found from its checksums, and we can be certain that they did.',
-    'The numbers are minimums. In a test, about three quarters of the units that came out one at a time were found, and some kinds of units may be missing entirely.'));
-}
-
 function fights(r) {
   if (!r.fights.length) return null;
   if (r.players.length > 3) { // a column per player would be too wide
@@ -535,7 +517,7 @@ function commandTable(r) {
     [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')])));
 }
 
-const overview = (r) => [facts(r), players(r), timings(r), timeline(r), trained(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
+const overview = (r) => [facts(r), players(r), timings(r), timeline(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
 
 // ---- build orders -----------------------------------------------------------
 
@@ -645,7 +627,7 @@ function buildOrders(r) {
       '“5x” counts every attempt in that minute, so the real number can be lower.',
       'Entries with a dotted underline are not certain. For all others, we can be certain that they occurred.',
       'For a building, this means that it was placed, not that it was finished.',
-      '“Trained units” shows units that certainly came out, at that time. Many others are missing.',
+      '“Trained units” shows units that certainly came out, at that time. Others are missing, more of them the later it gets.',
       'A treasure is contested if two players went for it within 5 seconds of each other. It was collected at that time, but possibly by the other one.'),
     el('div', { className: 'controls full' }, range, who || null, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),

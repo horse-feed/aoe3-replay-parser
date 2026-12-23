@@ -236,6 +236,9 @@ const OTHER = {
   tribute: (o, r) => { const to = r.players.find((p) => p.slot_id === o.to); return `Tribute ${o.amount} ${o.resource}${to ? ` to ${title(to)}` : ''}`; }, lombard_deposit: (o) => `Deposit ${o.amount} ${o.resource} in Lombard`,
 };
 
+/** Why a building was not placed. */
+const FAILED = { not_paid: 'not enough resources', blocked: 'site blocked', limit_reached: 'build limit reached', no_socket: 'no free site' };
+
 /** Works out everything the views share, once per replay. */
 function prepare(r) {
   r.said = announcements(r);
@@ -251,7 +254,7 @@ function prepare(r) {
     p.firstAge = p.starting_age ? p.starting_age - 1 : r.resumed_at_ms ? null : Math.min(r.settings.starting_age_id ?? 0, 4);
     p.ages = agesReached(r, p).filter((a) => a.age > (p.firstAge ?? -1));
     p.units = p.build_order.filter((o) => o.action === 'train').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: o.count ?? 1 }));
-    p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1, placed: o.placed, cancelled: o.placed === false }));
+    p.buildings = p.build_order.filter((o) => o.action === 'build').map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), count: 1, placed: o.placed, cancelled: o.placed === false, failed: o.placed === false ? FAILED[o.build_result] ?? 'not placed' : null, done: o.finished_ms }));
     p.cards = s.shipments.map((o) => {
       const place = String(o.card).match(/^(federal )?card #(\d+)$/);
       return { time: o.time, card: o.card, text: place ? `Unknown ${place[1] ?? ''}card` : english('techs', o.card), cancelled: o.cancelled && !o.done_ms, done: o.done_ms };
@@ -275,8 +278,8 @@ function prepare(r) {
     p.trades.push(...s.livestock_sales.map((o) => ({ time: o.time, text: `Sell livestock for ${o.resource}`, livestock: true })));
     p.others = s.other_orders.map((o) => ({ time: o.time, text: OTHER[o.order]?.(o, r) ?? o.order, count: 1, sure: o.order === 'ransom_confirm' }));
     p.called = s.called_units.map((o) => ({ time: o.time, name: o.name, text: english('units', o.name), sure: true }));
-    // Units that a checksum proves to have come out of a building. Many others are missing.
-    p.made = p.production.map((o) => ({ time: o.time_ms, name: o.unit, text: english('units', o.unit), count: o.count, sure: true, shipped: o.source === 'shipment' }));
+    // Units that a checksum proves to have come out of a building. Many others are missing. Which order they belong to is not known.
+    p.made = p.production.filter((o) => o.source !== 'shipment').map((o) => ({ time: o.time_ms, name: o.unit, text: english('units', o.unit), count: o.count, sure: true, source: o.source }));
     p.treasures = r.map.treasures.filter((t) => t.collected_by === p.slot_id).map((t) => ({
       time: t.collected_ms, text: contents(t), treasure: t, contested: t.contested,
     }));
@@ -286,7 +289,7 @@ function prepare(r) {
       ...p.units.map((o) => ({ ...o, kind: 'Unit' })), ...p.buildings.map((o) => ({ ...o, kind: 'Building' })),
       ...p.techs.map((o) => ({ ...o, kind: 'Research' })), ...p.cards.map((o) => ({ ...o, kind: 'Shipment' })),
       ...p.ageOrders.map((o) => ({ ...o, kind: 'Age-up' })), ...p.trades.map((o) => ({ ...o, kind: 'Market', count: 1 })),
-      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.called.map((o) => ({ ...o, kind: 'Called up' })), ...p.made.filter((o) => !o.shipped).map((o) => ({ ...o, kind: 'Trained' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
+      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.called.map((o) => ({ ...o, kind: 'Called up' })), ...p.made.map((o) => ({ ...o, kind: 'Came out' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
     ].sort((a, b) => a.time - b.time);
   }
   r.events = events(r);
@@ -299,12 +302,13 @@ function events(r) {
     const merged = [];
     for (const o of p.steps) {
       const last = merged.at(-1);
-      if (o.count && last?.kind === o.kind && last.text === o.text && last.placed === o.placed && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
+      if (o.count && last?.kind === o.kind && last.text === o.text && last.placed === o.placed && last.failed === o.failed && last.source === o.source && !last.done && !o.done && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
     for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
-      : { time: o.time, player: p, kind: o.sure && o.kind !== 'Other' ? o.kind : `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count}${o.sure ? '' : ' orders'}` : o.text, basis: o.sure ? '' : o.placed ? 'Placed' : o.placed === false ? 'Not placed' : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
+      : { time: o.time, player: p, kind: o.sure && o.kind !== 'Other' ? o.kind : `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count}${o.sure ? '' : ' orders'}` : o.text, basis: o.sure ? (o.source === 'free' ? 'Free' : o.source === 'unclear' ? 'Trained or free' : '') : o.placed || (o.kind === 'Building' && o.done) ? `Placed${o.done ? `, finished ${clock(o.done)}` : ''}` : o.failed ? o.failed[0].toUpperCase() + o.failed.slice(1) : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: p.dropped_out ? 'Left the game' : 'Resigned', basis: '' });
   }
+  for (const o of r.trade_income) list.push({ time: o.time_ms, player: by.get(o.player_slot_id), kind: 'Trade route', text: `+${Math.round(o.amount)} ${o.resource === 'xp' ? 'XP' : o.resource}`, basis: '' });
   for (const f of r.fights) list.push({ time: f.start, player: null, kind: 'Fight', text: `Until ${clock(f.end)}: ${f.sides.filter((s) => s.lost).map((s) => `${title(by.get(s.slot_id))} lost at least ${s.lost}`).join(', ')}`, basis: '' });
   for (const m of r.said) {
     const text = spaced(m.text), t = lookup.messages;
@@ -520,7 +524,7 @@ function commandTable(r) {
 /** The start of the build orders, next to the match on wide screens. With more than two players there is room for one at a time. */
 function preview(r) {
   const holder = el('div', { className: 'scroll tall', tabIndex: 0 });
-  const show = (shown) => { holder.replaceChildren(orderTable(r, shown, 5, (group) => group !== 'Trained')); holder.scrollTop = 0; };
+  const show = (shown) => { holder.replaceChildren(orderTable(r, shown, 5, () => true)); holder.scrollTop = 0; };
   const who = r.players.length > 2 && el('select', { ariaLabel: 'Player', onchange: (e) => show([r.players[e.target.value]]) }, ...r.players.map((p, i) => el('option', { value: i }, title(p))));
   show(who ? [r.players[0]] : r.players);
   const box = panel('Build orders', '', holder, el('span', { className: 'muted' }, 'First 5 minutes'), who || null, el('button', { className: 'link', type: 'button', onclick: r.showOrders }, 'Full build orders'));
@@ -570,7 +574,7 @@ function decks(p) {
 /** The picture of what was ordered, or an empty cell. Trades have none. */
 function icon(p, o) {
   if (o.kind === 'Treasure') return el('img', { src: 'gui/treasure.webp', alt: '', width: 26, height: 26 });
-  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Called up' || o.kind === 'Trained' ? 'units' : 'techs']?.[o.name];
+  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Called up' || o.kind === 'Came out' ? 'units' : 'techs']?.[o.name];
   return card || small ? el('img', { src: card || `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
@@ -588,7 +592,7 @@ function owned(r, p) {
 
 /** Build orders side by side, by minute, up to minute `limit`. `wanted` picks the kinds of entries. */
 function orderTable(r, shown, limit, wanted) {
-  const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
+  const group = (o) => (o.kind === 'Unit' || o.kind === 'Came out' ? (VILLAGER.test(o.name) ? 'Villager' : 'Unit') : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `${o.text} reached`)) : order(p, o));
   /** Whether it is known that this happened, and by whom. */
   const certain = (o) => Boolean(o.sure || o.placed || o.done || o.cancelled || (o.treasure && !o.contested));
@@ -601,18 +605,21 @@ function orderTable(r, shown, limit, wanted) {
     return node;
   };
   const order = (p, o) => el('div', { className: `line${o.kind === 'Age-up' ? ' agerow' : ''}` }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
-    el('span', {}, name(o), o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
-      o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, ' ', o.done ? el('span', { className: 'finish' }, `${o.kind === 'Shipment' ? 'arrived' : 'done'} ${clock(o.done)}`) : null,
+    el('span', {}, name(o), o.count > 1 && o.kind !== 'Came out' ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
+      o.cancelled ? el('span', { className: 'muted' }, ` ${o.failed ?? 'cancelled'}`) : null, ' ', o.done ? el('span', { className: 'finish' }, `${{ Shipment: 'arrived', Building: 'finished' }[o.kind] ?? 'done'} ${clock(o.done)}`) : null,
+      o.kind === 'Came out' ? el('span', { className: 'finish' }, `${o.count} came out${o.source === 'free' ? ', free' : o.source === 'unclear' ? ', trained or free' : ''}`) : null,
       o.contested ? el('span', { className: 'muted' }, ', contested') : null, ' ',
-      o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
+      o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Came out' ? null : el('span', { className: 'kind' }, o.kind)));
   const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
   const cells = shown.map((p) => {
     const byMinute = Array.from({ length: minutes }, () => []);
     const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
     for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
-      const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.at(-1);
+      const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.findLast((e) => e.kind !== 'Came out');
       if (!slot || !wanted(group(o))) continue;
-      if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && o.count && o.kind !== 'Trained') last.count += o.count; else slot.push({ ...o });
+      const out = o.kind === 'Came out' && slot.find((e) => e.kind === o.kind && e.text === o.text && e.source === o.source);
+      if (out) out.count += o.count;
+      else if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && last.failed === o.failed && !last.done && !o.done && o.count && o.kind !== 'Came out') last.count += o.count; else slot.push({ ...o });
     }
     return byMinute;
   });
@@ -623,7 +630,7 @@ function orderTable(r, shown, limit, wanted) {
 }
 
 function buildOrders(r) {
-  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', 'Called up': 'Called up', Other: 'Other', ...(r.players.some((p) => p.made.length) ? { Trained: 'Trained units' } : {}) }, names = Object.keys(kinds), on = new Set(names.filter((k) => k !== 'Trained')), holder = el('div', {});
+  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', 'Called up': 'Called up', Other: 'Other' }, names = Object.keys(kinds), on = new Set(names), holder = el('div', {});
   let limit = 10;
   let shown = r.players;
   const draw = () => {
@@ -644,8 +651,8 @@ function buildOrders(r) {
       'For example, if a player tries to train a Musketeer without enough food, a “Train Musketeer” action is recorded, with no way of distinguishing whether it was successful.',
       '“5x” counts every attempt in that minute, so the real number can be lower.',
       'Entries with a dotted underline are not certain. For all others, we can be certain that they occurred.',
-      'For a building, this means that it was placed, not that it was finished.',
-      '“Trained units” shows units that certainly came out, at that time. Others are missing, more of them the later it gets.',
+      'For a building, this means that it was placed. If no finish time is shown, it is not known whether it was finished.',
+      '“3 came out” counts units that certainly came out in that minute, the first of them at the time shown. The replay does not show which order they belong to. Others are missing, more of them the later it gets.',
       'A treasure is contested if two players went for it within 5 seconds of each other. It was collected at that time, but possibly by the other one.'),
     el('div', { className: 'controls full' }, range, who || null, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),
@@ -867,7 +874,7 @@ function mapView(r) {
   };
   canvas.onpointerleave = untip;
 
-  const feed = el('tbody', {}), main = r.events.filter((e) => e.kind !== 'Market order');
+  const feed = el('tbody', {}), main = r.events.filter((e) => e.kind !== 'Market order' && e.kind !== 'Trade route');
   let shown = -1;
   const list = () => {
     let count = 0;

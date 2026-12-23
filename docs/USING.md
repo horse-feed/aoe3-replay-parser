@@ -219,7 +219,7 @@ Each player:
 |---|---|
 | `slot_id`, `name`, `clan`, `civ`, `team_id`, `rating`, `ai` | |
 | `resigned`, `resign_time`, `dropped_out` | `dropped_out` if the connection ended instead |
-| `build_order` | Every order of the kinds `train`, `build`, `research`, `shipment`, `market` and `livestock`, with `time`, `time_str`, `name` and `count`. Buildings have `placed`, `begun_ms` and `finished_ms`, if that is known |
+| `build_order` | Every order of the kinds `train`, `build`, `research`, `shipment`, `market` and `livestock`, with `time`, `time_str`, `name` and `count`. Buildings have `placed`, `build_result`, `begun_ms` and `finished_ms`, if that is known |
 | `summary.age_ups`, `summary.researches` | `time` of the order and, if proven, `done_ms`, when it was finished |
 | `summary.shipments` | `card`, `time`, `cancelled` and, if proven, `done_ms`, when it arrived |
 | `summary.trained`, `summary.built` | Numbers ordered, by name |

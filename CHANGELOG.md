@@ -9,7 +9,7 @@ technology. Code that took everything but `shipment` for trained must check for 
 Buildings have `begun_ms` and `finished_ms`, when construction began and ended (`src/ground.rs`). A missing `finished_ms` does not mean that it was never finished.
 
 Orders to build say what became of them: `build_result` is `placed`, `not_paid`, `blocked`, `limit_reached`, `no_socket` or `not_carried_out` (`src/build_checksum.rs`). `placed` follows from it, and more buildings have a
-`building_id`. With `building_id_proof` `only_one`, the id is the only one that is left, which is no proof.
+`building_id`. The build order of the summary has `build_result` too. With `building_id_proof` `only_one`, the id is the only one that is left, which is no proof.
 
 `trade_income` lists what trade routes paid: time, player, route, resource and amount (`src/trade_income.rs`).
 

@@ -24,6 +24,9 @@ pub struct BuildOrderEntry {
     /// For a building: whether it was placed. None if that is not known, and for all else.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placed: Option<bool>,
+    /// What became of the order, if it is known: `placed`, `not_paid`, `blocked`, `limit_reached`, `no_socket` or `not_carried_out`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub build_result: Option<String>,
     /// When construction began and ended, if that is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub begun_ms: Option<u64>,
@@ -69,6 +72,7 @@ pub fn build_order(actions: &[GameAction], player_slot_id: u32, max_time_ms: u32
             name,
             count: a.details.get("count").and_then(|v| v.as_u64()).filter(|_| action == "train").unwrap_or(1),
             placed: a.details.get("placed").and_then(|v| v.as_bool()),
+            build_result: a.details.get("build_result").and_then(|v| v.as_str()).map(String::from),
             begun_ms: get_detail_u64_opt(&a.details, "begun_ms"),
             finished_ms: get_detail_u64_opt(&a.details, "finished_ms"),
         });

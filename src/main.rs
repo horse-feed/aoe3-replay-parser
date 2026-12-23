@@ -3,12 +3,16 @@ use aoe3_parser::analysis;
 use aoe3_parser::types::ReplayData;
 
 #[derive(Parser)]
-#[command(name = "aoe3_parser", about = "AoE3:DE replay file parser")]
+#[command(name = "aoe3_parser", version, about = "AoE3:DE replay file parser")]
 struct Cli {
     /// Path to the replay file (.age3Yrec)
     file: String,
 
-    /// Output full JSON
+    /// Output a summary as JSON: players, build orders, shipments, fights, chat, map and winner
+    #[arg(long)]
+    summary: bool,
+
+    /// Output full JSON, with every order
     #[arg(long)]
     json: bool,
 
@@ -57,6 +61,8 @@ fn main() {
     if cli.map {
         let state = &result.starting_state;
         println!("{}", serde_json::json!({ "map": result.settings.map_name, "terrain": state.terrain, "state": state }));
+    } else if cli.summary {
+        println!("{}", aoe3_parser::summary::summary(&result));
     } else if cli.json {
         println!("{}", serde_json::to_string_pretty(&result).unwrap());
     } else if cli.bo || cli.bo_player.is_some() {

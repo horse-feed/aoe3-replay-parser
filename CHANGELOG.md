@@ -2,6 +2,9 @@
 
 ## Unreleased, spec 1.0.1
 
+Packages for Python (`python/`) and JavaScript (`js/`), a guide to using the parser (`docs/USING.md`), and `--summary` on the command line: what the demo page shows, as JSON.
+`spec/REPLAY_FORMAT.md` now describes the newest build only; what differs in older ones moved to `spec/HISTORY.md`.
+
 Names that depend on the build now come from the game's data files, which the replay contains (`src/game_files.rs`): abilities, powers, unit
 commands, native civs, revolutions and the order, age and amount of home city cards. In older builds some shipments had the name of a neighboring card,
 or none if the deck held a card that was removed later. `lookup::builds` is gone.

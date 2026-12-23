@@ -59,12 +59,12 @@ fn builds_are_labelled() {
     let spec = spec();
     let builds: Vec<u32> = spec["builds"]["verified"].as_array().unwrap().iter().map(|b| b["build"].as_u64().unwrap() as u32).collect();
     assert_eq!(builds, VERIFIED_BUILDS);
-    let readme = include_str!("../README.md");
     let text = include_str!("../spec/REPLAY_FORMAT.md");
+    let history = include_str!("../spec/HISTORY.md");
     for b in spec["builds"]["verified"].as_array().unwrap() {
-        assert!(text.contains(&format!("| {} |", b["build"])), "REPLAY_FORMAT.md does not list build {}", b["build"]);
-        assert!(readme.contains(&format!("| {} |", b["build"])), "README.md does not list build {}", b["build"]);
+        assert!(history.contains(&format!("| {} |", b["build"])), "HISTORY.md does not list build {}", b["build"]);
     }
+    assert!(text.contains(&format!("**build {}**", builds.last().unwrap())), "REPLAY_FORMAT.md does not describe the newest build");
     assert!(text.contains(&format!("Spec version {}", spec["spec_version"].as_str().unwrap())));
 }
 
@@ -116,7 +116,7 @@ fn unknown_old_builds_are_told_apart_by_the_bytes() {
     }
 }
 
-/// Every payload field has a row in the readable spec, under its command.
+/// Every payload field of the newest build has a row in the readable spec, under its command. Older fields are in the history.
 #[test]
 fn readable_spec_has_every_field() {
     let text = include_str!("../spec/REPLAY_FORMAT.md");
@@ -124,6 +124,10 @@ fn readable_spec_has_every_field() {
         let start = text.find(&format!("### Cmd {} ", c["id"])).unwrap();
         let section = &text[start..start + text[start + 4..].find("\n##").map_or(text.len() - start, |n| n + 4)];
         for f in c["payload"].as_array().unwrap() {
+            if f["if"]["build_max"].is_u64() {
+                assert!(include_str!("../spec/HISTORY.md").contains(&format!("`{}`", f["name"].as_str().unwrap())), "HISTORY.md lacks {}", f["name"]);
+                continue;
+            }
             let row = format!("| {}", f["type"].as_str().unwrap());
             let name = format!("| `{}` |", f["name"].as_str().unwrap());
             assert!(section.lines().any(|l| l.contains(&row) && l.contains(&name)), "command {}: no row for {name}", c["id"]);

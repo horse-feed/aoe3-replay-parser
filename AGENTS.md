@@ -1,7 +1,8 @@
 # Notes for coding agents
 
 - To decode replays in another program, read `spec/replay_format.json`. Its `conventions` section explains the notation, and `tests/common/mod.rs` is a complete reader
-  of about 100 lines that uses nothing else. `spec/REPLAY_FORMAT.md` adds the map, the evidence and the open questions.
+  of about 100 lines that uses nothing else. `spec/REPLAY_FORMAT.md` adds the map, the evidence and the open questions, for the newest build; `spec/HISTORY.md` has the older ones.
+- To use the parser from another language, read `docs/USING.md`.
 - The format depends on the game build. Read `builds` in the JSON file first. Never assume that an id means the same in two builds: names come from the data files inside the replay (`src/game_files.rs`).
 - Read `CONTRIBUTING.md` before changing the parser: old builds stay supported, and everything that depends on a build says so.
 - Parser and spec change together. `cargo test --workspace` fails if they disagree. If replays are at hand, also run `tests/corpus.rs`; it says how at the top.

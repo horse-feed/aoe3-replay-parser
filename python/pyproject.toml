@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aoe3-replay"
+version = "0.1.0"
+description = "Reads replays of Age of Empires III: Definitive Edition"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["wasmtime>=20"]
+
+[project.urls]
+Homepage = "https://github.com/horse-feed/aoe3-replay-parser"
+
+[tool.setuptools]
+packages = ["aoe3_replay"]
+
+[tool.setuptools.package-data]
+aoe3_replay = ["aoe3_parser.wasm"]

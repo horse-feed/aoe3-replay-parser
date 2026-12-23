@@ -21,6 +21,7 @@ pub mod game_files;
 pub mod lookup;
 pub mod analysis;
 pub mod shipment;
+pub mod summary;
 pub mod fights;
 pub mod checksum;
 pub mod tech_checksum;

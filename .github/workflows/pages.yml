@@ -16,8 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo build --release --locked --target wasm32-unknown-unknown -p aoe3_wasm
-      - run: cp target/wasm32-unknown-unknown/release/aoe3_wasm.wasm web/aoe3_parser.wasm
+      - run: python -m pip install build
+      - run: bash tools/build_packages.sh
+      # The addresses in docs/USING.md
+      - run: cp dist/* js/aoe3_replay.js js/aoe3_replay.d.ts web/
       # Browsers keep files for ten minutes. New addresses stop them from mixing two versions.
       - run: sed -i -E "s/(app\.js|style\.css)\"/\1?${GITHUB_SHA::8}\"/" web/index.html && grep -c "?${GITHUB_SHA::8}" web/index.html
       - uses: actions/upload-pages-artifact@v3

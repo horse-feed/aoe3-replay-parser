@@ -3,3 +3,11 @@ web/aoe3_parser.wasm
 __pycache__/
 .idea/
 gamedata/
+js/aoe3_parser.wasm
+js/LICENSE
+python/aoe3_replay/aoe3_parser.wasm
+python/LICENSE
+python/build/
+*.egg-info/
+dist/
+node_modules/

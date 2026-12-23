@@ -1,0 +1,14 @@
+{
+  "name": "aoe3-replay",
+  "version": "0.1.0",
+  "description": "Reads replays of Age of Empires III: Definitive Edition, in Node.js and the browser",
+  "license": "MIT",
+  "repository": "github:horse-feed/aoe3-replay-parser",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./aoe3_replay.d.ts", "default": "./aoe3_replay.js" },
+    "./aoe3_parser.wasm": "./aoe3_parser.wasm"
+  },
+  "files": ["aoe3_replay.js", "aoe3_replay.d.ts", "aoe3_parser.wasm"],
+  "engines": { "node": ">=18" }
+}

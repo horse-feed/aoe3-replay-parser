@@ -316,8 +316,9 @@ fn parse_terrain(data: &[u8]) -> Result<Terrain> {
     if corners != (tiles_x as usize + 1) * (tiles_z as usize + 1) {
         return Err(ParseError::Parse("heights do not cover the map".into()));
     }
-    let heights = (0..corners).map(|_| r.read_f32().map(|h| round(h) as f32)).collect::<Result<_>>()?;
-    Ok(Terrain { tile_size, tiles_x, tiles_z, terrain_names, terrain, water_names, water, heights })
+    let exact_heights = (0..corners).map(|_| r.read_f32()).collect::<Result<Vec<_>>>()?;
+    let heights = exact_heights.iter().map(|&h| round(h) as f32).collect();
+    Ok(Terrain { tile_size, tiles_x, tiles_z, terrain_names, terrain, water_names, water, heights, exact_heights })
 }
 
 /// `Z1`: u32 slot count, then per slot u8 used and, if used, u32 id, an `H1`
@@ -358,7 +359,7 @@ fn parse_objects(data: &[u8], proto: &dyn Fn(u32) -> String) -> Result<(Vec<Star
         let proto_id = u.read_u32()?;
         objects.push(StartObject {
             id, owner, proto_id, name: proto(proto_id),
-            x: round(x), y: round(y), z: round(z),
+            x: round(x), y: round(y), z: round(z), position: [x, y, z],
         });
         r.set_pos(next);
         if r.read_byte()? != 0 {

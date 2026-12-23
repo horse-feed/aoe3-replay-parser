@@ -76,7 +76,7 @@ pub extern "C" fn summary() {
                 "starting_age": r.starting_state.players.iter().find(|s| s.slot_id == p.slot_id).map(|s| s.age),
                 "resigned": p.resigned, "resign_time": p.resign_time,
                 "summary": analysis::player_summary(&r.actions, p.slot_id, r.duration_seconds),
-                "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX),
+                "build_order": analysis::build_order(&r.actions, p.slot_id, u32::MAX), "production": p.production,
                 "commands": commands, "commands_per_minute": minutes, "decks": decks, "card_facts": cards,
             })
         }).collect();

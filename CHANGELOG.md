@@ -9,6 +9,9 @@ or none if the deck held a card that was removed later. `lookup::builds` is gone
 Orders of technologies, ages and shipments have `done_ms`, the time of completion, if a checksum of the replay proves it (`src/tech_checksum.rs`, spec section 4.6). This does not
 depend on the language of the game. A missing `done_ms` does not mean that the order failed. Needs a replay that contains the game's data files, build 201020 or later.
 
+Players have `production`: units that certainly came out of a building, with time, number, whether they were trained or shipped, and the building if its id is known
+(`src/unit_checksum.rs`, spec section 4.6). About one in four ordered units is proven this way. A unit that is not listed may well have been made. Orders are not marked.
+
 Fixed: the deck used was not found if a ready-made deck had the same id, or in resumed games; the cards of an Italian Basilica were
 taken for a deck of the next player; AI players were not marked in single-player games (`is_ai`); the two extra cards of the
 United States in the Industrial Age were missing. `age_ups` has the ages reached, taken from the technology itself. `map_file` is the

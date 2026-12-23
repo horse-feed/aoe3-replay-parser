@@ -40,6 +40,25 @@ pub struct Player {
     pub decks: Vec<Deck>,
     pub resigned: bool,
     pub resign_time: u32,
+    /// Units that were certainly made for the player. Many more were made than are listed.
+    pub production: Vec<Production>,
+}
+
+/// Units that came out of a building together, proven by a checksum.
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+pub struct Production {
+    pub time_ms: u32,
+    /// Internal name.
+    pub unit: String,
+    pub count: u32,
+    /// `trained` or `shipment`.
+    pub source: &'static str,
+    /// The building they came out of, if its id is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub building_id: Option<u32>,
+    /// The card, for a shipment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -95,6 +114,9 @@ pub struct GameAction {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub selected_ids: Vec<u32>,
     pub details: HashMap<String, serde_json::Value>,
+    /// Exact x and z of a building placed; the details have them rounded.
+    #[serde(skip)]
+    pub place: Option<[f32; 2]>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -143,6 +165,9 @@ pub struct StartObject {
     pub x: f64,
     pub y: f64,
     pub z: f64,
+    /// The same, exact.
+    #[serde(skip)]
+    pub position: [f32; 3],
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -233,6 +258,9 @@ pub struct Terrain {
     pub water: Vec<i16>,
     /// Height per tile corner.
     pub heights: Vec<f32>,
+    /// The same, exact.
+    #[serde(skip)]
+    pub exact_heights: Vec<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -276,6 +304,9 @@ pub struct ReplayData {
     /// Time and value of checksum 7, techs, of every frame.
     #[serde(skip)]
     pub tech_checksums: Vec<(u32, u32)>,
+    /// Time and values of checksums 6, world, and 16, objects, of every frame.
+    #[serde(skip)]
+    pub world_checksums: Vec<(u32, u32, u32)>,
     pub starting_state: StartingState,
     /// The game's own data files, as the replay contains them.
     #[serde(skip)]

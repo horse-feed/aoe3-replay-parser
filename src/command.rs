@@ -357,6 +357,7 @@ fn parse_subcommand(
 
     // 9. Command-specific payload
     let mut details: HashMap<String, Value> = HashMap::new();
+    let mut place = None;
     if flags.queued() && matches!(command_id, 0 | 3 | 12) {
         details.insert("queued".into(), Value::Bool(true));
     }
@@ -465,9 +466,12 @@ fn parse_subcommand(
             details.insert("proto_id".into(), Value::from(proto_id));
             details.insert("proto_name".into(), Value::from(proto_name(proto_id)));
             // Position, then a unit vector giving the facing (0, 0, -1 by default).
-            for key in ["x", "y", "z", "facing_x", "facing_y", "facing_z"] {
-                details.insert(key.into(), Value::from(round2(r.read_f32()?)));
+            let mut values = [0.0; 6];
+            for (key, value) in ["x", "y", "z", "facing_x", "facing_y", "facing_z"].iter().zip(&mut values) {
+                *value = r.read_f32()?;
+                details.insert((*key).into(), Value::from(round2(*value)));
             }
+            place = Some([values[0], values[2]]);
             r.skip(8)?; // always FF
             // Set only for Trading Posts: which kind of socket, then the trade
             // route's number or the native civ's id.
@@ -925,6 +929,7 @@ fn parse_subcommand(
         command_name: cmd_name.to_string(),
         selected_ids,
         details,
+        place,
     });
 
     Ok(())
@@ -973,9 +978,10 @@ const ALL_CAMERA: u8 = CAMERA_X | CAMERA_Y | CAMERA_Z | CAMERA_DIRECTION;
 /// Flags of the first frame, counted from the initial marker.
 const FIRST_FRAME_FLAGS: usize = 93;
 
-pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, Vec<(u32, u32)>, usize)> {
+pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Result<(u32, Vec<ChatMessage>, Vec<Resign>, Vec<GameAction>, RecorderView, Vec<(u32, u32)>, Vec<(u32, u32)>, Vec<(u32, u32, u32)>, usize)> {
     let mut object_checksums = Vec::new();
     let mut tech_checksums = Vec::new();
+    let mut world_checksums = Vec::new();
     let mut placing: Vec<usize> = Vec::new();
     let mut chat: Vec<ChatMessage> = Vec::new();
     let mut resigns: Vec<Resign> = Vec::new();
@@ -1097,6 +1103,7 @@ pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Resu
             object_checksums.push((duration, sum));
         }
         tech_checksums.push((duration, Reader::from_offset(data, marker_pos + 13 + 7 * 4).read_u32()?));
+        world_checksums.push((duration, Reader::from_offset(data, marker_pos + 13 + 6 * 4).read_u32()?, sum));
         // An order takes effect in the next frame. A new building is an object event there;
         // of several buildings ordered in one frame it is not known which ones it means.
         let several = placing.len() > 1;
@@ -1194,7 +1201,7 @@ pub fn parse_commands(data: &[u8], build_number: u32, files: &GameFiles) -> Resu
         }
     }
 
-    Ok((duration, chat, resigns, actions, view, object_checksums, tech_checksums, dropped_frames + misaligned_frames))
+    Ok((duration, chat, resigns, actions, view, object_checksums, tech_checksums, world_checksums, dropped_frames + misaligned_frames))
 }
 
 /// Where the recording player's line of sight meets height 0.

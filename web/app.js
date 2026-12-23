@@ -349,7 +349,7 @@ function facts(r) {
   if (r.players.some((p) => p.ai)) fact('AI difficulty', s.difficulty);
   if (r.resumed_at_ms) fact('Resumed from a save at', clock(r.resumed_at_ms));
   fact('Game build', r.build);
-  return panel('Match', '', el('div', { className: 'scroll wide' }, table(list.map(([name]) => name), [row(list.map(([, value]) => value))])));
+  return panel('Match', '', el('dl', { className: 'facts' }, ...list.map(([name, value]) => el('div', {}, el('dt', {}, name), el('dd', {}, value)))));
 }
 
 const won = (r, p) => Boolean(r.winner && (r.winner.slot_id === p.slot_id || (r.winner.team_id != null && r.winner.team_id === p.team_id)));
@@ -517,7 +517,18 @@ function commandTable(r) {
     [...kinds.map((k) => row([readable(k), ...r.players.map((p) => [String(p.commands[k] ?? 0), 'n'])])), row(['Total', ...r.players.map((p) => [String(p.commandCount), 'n'])], 'td', 'agerow')])));
 }
 
-const overview = (r) => [facts(r), players(r), timings(r), timeline(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
+/** The start of the build orders, next to the match on wide screens. With more than two players there is room for one at a time. */
+function preview(r) {
+  const holder = el('div', { className: 'scroll tall', tabIndex: 0 });
+  const show = (shown) => { holder.replaceChildren(orderTable(r, shown, 5, (group) => group !== 'Trained')); holder.scrollTop = 0; };
+  const who = r.players.length > 2 && el('select', { ariaLabel: 'Player', onchange: (e) => show([r.players[e.target.value]]) }, ...r.players.map((p, i) => el('option', { value: i }, title(p))));
+  show(who ? [r.players[0]] : r.players);
+  const box = panel('Build orders', '', holder, el('span', { className: 'muted' }, 'First 5 minutes'), who || null, el('button', { className: 'link', type: 'button', onclick: r.showOrders }, 'Full build orders'));
+  box.classList.add('preview');
+  return box;
+}
+
+const overview = (r) => [el('div', { className: 'first' }, facts(r), preview(r)), players(r), timings(r), timeline(r), fights(r), ...charts(r), commandTable(r)].filter(Boolean);
 
 // ---- build orders -----------------------------------------------------------
 
@@ -575,9 +586,8 @@ function owned(r, p) {
     el('span', {}, o.text, o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null)));
 }
 
-function buildOrders(r) {
-  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', 'Called up': 'Called up', Other: 'Other', ...(r.players.some((p) => p.made.length) ? { Trained: 'Trained units' } : {}) }, names = Object.keys(kinds), on = new Set(names.filter((k) => k !== 'Trained')), holder = el('div', {});
-  let limit = 10;
+/** Build orders side by side, by minute, up to minute `limit`. `wanted` picks the kinds of entries. */
+function orderTable(r, shown, limit, wanted) {
   const group = (o) => (o.kind === 'Unit' && VILLAGER.test(o.name) ? 'Villager' : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `${o.text} reached`)) : order(p, o));
   /** Whether it is known that this happened, and by whom. */
@@ -595,23 +605,31 @@ function buildOrders(r) {
       o.cancelled ? el('span', { className: 'muted' }, o.placed === false ? ' not placed' : ' cancelled') : null, ' ', o.done ? el('span', { className: 'finish' }, `${o.kind === 'Shipment' ? 'arrived' : 'done'} ${clock(o.done)}`) : null,
       o.contested ? el('span', { className: 'muted' }, ', contested') : null, ' ',
       o.kind === 'Unit' || o.kind === 'Building' ? null : el('span', { className: 'kind' }, o.kind)));
+  const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
+  const cells = shown.map((p) => {
+    const byMinute = Array.from({ length: minutes }, () => []);
+    const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
+    for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
+      const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.at(-1);
+      if (!slot || !wanted(group(o))) continue;
+      if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && o.count && o.kind !== 'Trained') last.count += o.count; else slot.push({ ...o });
+    }
+    return byMinute;
+  });
+  if (r.resumed_at_ms) rows.push(row([['Start', 't'], ...shown.map((p) => el('div', {}, ...owned(r, p)))]));
+  for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c, i) => el('div', {}, ...c[m].map(line(shown[i]))))]));
+  return el('table', { className: 'minutes' },
+    el('thead', {}, row(['Minute', ...shown.map((p) => [label(p), 'edge'])], 'th')), el('tbody', {}, ...rows));
+}
+
+function buildOrders(r) {
+  const kinds = { Villager: 'Villagers', Unit: 'Other units', Building: 'Buildings', Research: 'Research', Shipment: 'Shipments', 'Age-up': 'Age-ups', Market: 'Market', Treasure: 'Treasures', 'Called up': 'Called up', Other: 'Other', ...(r.players.some((p) => p.made.length) ? { Trained: 'Trained units' } : {}) }, names = Object.keys(kinds), on = new Set(names.filter((k) => k !== 'Trained')), holder = el('div', {});
+  let limit = 10;
   let shown = r.players;
   const draw = () => {
-    const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
-    const cells = shown.map((p) => {
-      const byMinute = Array.from({ length: minutes }, () => []);
-      const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
-      for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
-        const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.at(-1);
-        if (!slot || !on.has(group(o))) continue;
-        if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && o.count && o.kind !== 'Trained') last.count += o.count; else slot.push({ ...o });
-      }
-      return byMinute;
-    });
-    if (r.resumed_at_ms) rows.push(row([['Start', 't'], ...shown.map((p) => el('div', {}, ...owned(r, p)))]));
-    for (let m = 0; m < minutes; m++) if (cells.some((c) => c[m].length)) rows.push(row([[`${m}:00`, 't'], ...cells.map((c, i) => el('div', {}, ...c[m].map(line(shown[i]))))]));
-    holder.replaceChildren(el('div', { className: shown.length > 3 ? 'scroll many' : 'scroll', tabIndex: shown.length > 3 ? 0 : -1 }, el('table', { className: 'minutes', style: `min-width:${84 + 250 * shown.length}px` },
-      el('thead', {}, row(['Minute', ...shown.map((p) => [label(p), 'edge'])], 'th')), el('tbody', {}, ...rows))));
+    const list = orderTable(r, shown, limit, (group) => on.has(group));
+    list.style.minWidth = `${84 + 250 * shown.length}px`;
+    holder.replaceChildren(el('div', { className: shown.length > 3 ? 'scroll many' : 'scroll', tabIndex: shown.length > 3 ? 0 : -1 }, list));
   };
   const range = el('select', { ariaLabel: 'Part of the game', onchange: (e) => { limit = Number(e.target.value); draw(); } },
     ...[[5, 'First 5 minutes'], [10, 'First 10 minutes'], [15, 'First 15 minutes'], [1e9, 'Whole game']].map(([v, text]) => el('option', { value: v, selected: v === limit }, text)));
@@ -921,6 +939,7 @@ function eventLog(r, file) {
 
 function report(parsed, file) {
   const r = prepare(parsed.summary);
+  r.showOrders = () => { tabs[1].click(); scrollTo(0, 0); tabs[1].focus(); };
   r.showMap = (time) => { r.mapTime = time; tabs[2].click(); scrollTo(0, 0); };
   const views = [['Overview', overview], ['Build orders', buildOrders], ['Map', mapView], ['Event log', eventLog]];
   const page = el('div', { className: 'page', role: 'tabpanel' });

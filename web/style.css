@@ -56,6 +56,17 @@ footer { padding: 24px var(--side); text-align: center; font-size: 13px; }
 .body { padding: 8px 20px 20px; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 24px; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+/* The match sets the height of the row, and the build orders next to it scroll. */
+.first { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; min-height: 360px; }
+.preview { display: flex; flex-direction: column; contain: size; }
+.preview > .scroll { flex: 1; min-height: 0; max-height: none; border-top: 1px solid var(--line); }
+.preview .link { margin-left: auto; }
+.preview .minutes th:first-child { width: 76px; }
+.preview .minutes th, .preview .minutes td { padding-inline: 14px; }
+.preview .minutes th:first-child, .preview .minutes td:first-child { padding-left: 20px; }
+.facts > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 8px 20px; border-top: 1px solid #e9ecf0; }
+.facts dt { color: var(--muted); }
+.facts dd { overflow-wrap: anywhere; }
 .scroll { overflow: auto; }
 .tall { max-height: 600px; }
 
@@ -167,12 +178,20 @@ canvas { display: block; width: min(100%, max(340px, 100vh - 330px)); margin: 16
 #tip:has(> div:nth-child(4)) > div + div { margin-top: 8px; }
 
 @media (max-width: 1000px) { .two, .stage { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1200px) {
+  .first { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .preview { display: none; }
+  .facts { display: flex; flex-wrap: wrap; gap: 14px 36px; padding: 4px 20px 18px; }
+  .facts > div { display: block; padding: 0; border: 0; }
+  .facts dt { font-size: 13px; }
+}
 @media (max-width: 600px) {
   :root { --side: 14px; }
   .page { gap: 16px; padding-block: 16px; }
   .panel > header { padding: 14px 14px 10px; }
   .body { padding: 6px 14px 14px; }
   .minutes th, .minutes td { padding-inline: 12px; }
+  .facts { padding-inline: 14px; }
   #intro { margin: 14px; padding: 32px 18px; }
   .top { flex-wrap: wrap; gap: 0 8px; padding: 0 0 8px; }
   .top .tabs { flex: 1 0 100%; }

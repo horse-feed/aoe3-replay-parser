@@ -289,7 +289,7 @@ function prepare(r) {
       ...p.units.map((o) => ({ ...o, kind: 'Unit' })), ...p.buildings.map((o) => ({ ...o, kind: 'Building' })),
       ...p.techs.map((o) => ({ ...o, kind: 'Research' })), ...p.cards.map((o) => ({ ...o, kind: 'Shipment' })),
       ...p.ageOrders.map((o) => ({ ...o, kind: 'Age-up' })), ...p.trades.map((o) => ({ ...o, kind: 'Market', count: 1 })),
-      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.called.map((o) => ({ ...o, kind: 'Called up' })), ...p.made.map((o) => ({ ...o, kind: 'Came out' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
+      ...p.others.map((o) => ({ ...o, kind: 'Other' })), ...p.called.map((o) => ({ ...o, kind: 'Called up' })), ...p.made.map((o) => ({ ...o, kind: 'Trained' })), ...p.treasures.map((o) => ({ ...o, kind: 'Treasure' })),
     ].sort((a, b) => a.time - b.time);
   }
   r.events = events(r);
@@ -305,7 +305,7 @@ function events(r) {
       if (o.count && last?.kind === o.kind && last.text === o.text && last.placed === o.placed && last.failed === o.failed && last.source === o.source && !last.done && !o.done && o.time - last.until < 2000) { last.count += o.count; last.until = o.time; } else merged.push({ ...o, until: o.time });
     }
     for (const o of merged) list.push(o.kind === 'Treasure' ? { time: o.time, player: p, kind: o.kind, text: o.text, treasure: o.treasure, basis: o.contested ? 'Contested' : '' }
-      : { time: o.time, player: p, kind: o.sure && o.kind !== 'Other' ? o.kind : `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count}${o.sure ? '' : ' orders'}` : o.text, basis: o.sure ? (o.source === 'free' ? 'Free' : o.source === 'unclear' ? 'Trained or free' : '') : o.placed || (o.kind === 'Building' && o.done) ? `Placed${o.done ? `, finished ${clock(o.done)}` : ''}` : o.failed ? o.failed[0].toUpperCase() + o.failed.slice(1) : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
+      : { time: o.time, player: p, kind: o.source === 'free' ? 'Free unit' : o.source === 'unclear' ? 'Trained or free' : o.sure && o.kind !== 'Other' ? o.kind : `${o.kind} order`, text: o.count > 1 ? `${o.text}, ${o.count}${o.sure ? '' : ' orders'}` : o.text, basis: o.sure ? '' : o.placed || (o.kind === 'Building' && o.done) ? `Placed${o.done ? `, finished ${clock(o.done)}` : ''}` : o.failed ? o.failed[0].toUpperCase() + o.failed.slice(1) : o.cancelled ? 'Cancelled' : o.done ? `${o.kind === 'Shipment' ? 'Arrived' : 'Done'} ${clock(o.done)}` : 'Order only' });
     if (p.resigned) list.push({ time: p.resign_time, player: p, kind: 'Resign', text: p.dropped_out ? 'Left the game' : 'Resigned', basis: '' });
   }
   for (const o of r.trade_income) list.push({ time: o.time_ms, player: by.get(o.player_slot_id), kind: 'Trade route', text: `+${Math.round(o.amount)} ${o.resource === 'xp' ? 'XP' : o.resource}`, basis: '' });
@@ -574,7 +574,7 @@ function decks(p) {
 /** The picture of what was ordered, or an empty cell. Trades have none. */
 function icon(p, o) {
   if (o.kind === 'Treasure') return el('img', { src: 'gui/treasure.webp', alt: '', width: 26, height: 26 });
-  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Called up' || o.kind === 'Came out' ? 'units' : 'techs']?.[o.name];
+  const card = o.card && cardOf(p, o.card)[0], small = lookup.icons[o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Called up' || o.kind === 'Trained' ? 'units' : 'techs']?.[o.name];
   return card || small ? el('img', { src: card || `icons/${small}.webp`, alt: '', loading: 'lazy', width: 26, height: 26 }) : el('span', {});
 }
 
@@ -590,9 +590,12 @@ function owned(r, p) {
     el('span', {}, o.text, o.count > 1 ? el('span', { className: 'muted' }, `, ${o.count}x`) : null)));
 }
 
+/** Units that were not, or not certainly, trained. */
+const MADE = { free: 'free', unclear: 'trained or free' };
+
 /** Build orders side by side, by minute, up to minute `limit`. `wanted` picks the kinds of entries. */
 function orderTable(r, shown, limit, wanted) {
-  const group = (o) => (o.kind === 'Unit' || o.kind === 'Came out' ? (VILLAGER.test(o.name) ? 'Villager' : 'Unit') : o.kind);
+  const group = (o) => (o.kind === 'Unit' || o.kind === 'Trained' ? (VILLAGER.test(o.name) ? 'Villager' : 'Unit') : o.kind);
   const line = (p) => (o) => (o.reached ? el('div', { className: 'line agerow reached' }, el('span', {}, clock(o.time)), el('span', {}), el('span', {}, `${o.text} reached`)) : order(p, o));
   /** Whether it is known that this happened, and by whom. */
   const certain = (o) => Boolean(o.sure || o.placed || o.done || o.cancelled || (o.treasure && !o.contested));
@@ -605,21 +608,21 @@ function orderTable(r, shown, limit, wanted) {
     return node;
   };
   const order = (p, o) => el('div', { className: `line${o.kind === 'Age-up' ? ' agerow' : ''}` }, el('span', { className: 't' }, clock(o.time)), icon(p, o),
-    el('span', {}, name(o), o.count > 1 && o.kind !== 'Came out' ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
+    el('span', {}, name(o), o.count > 1 && o.kind !== 'Trained' ? el('span', { className: 'muted' }, `, ${o.count}x`) : null,
       o.cancelled ? el('span', { className: 'muted' }, ` ${o.failed ?? 'cancelled'}`) : null, ' ', o.done ? el('span', { className: 'finish' }, `${{ Shipment: 'arrived', Building: 'finished' }[o.kind] ?? 'done'} ${clock(o.done)}`) : null,
-      o.kind === 'Came out' ? el('span', { className: 'finish' }, `${o.count} came out${o.source === 'free' ? ', free' : o.source === 'unclear' ? ', trained or free' : ''}`) : null,
+      o.kind === 'Trained' ? el('span', { className: 'finish' }, `${o.count} ${MADE[o.source] ?? 'trained'}`) : null,
       o.contested ? el('span', { className: 'muted' }, ', contested') : null, ' ',
-      o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Came out' ? null : el('span', { className: 'kind' }, o.kind)));
+      o.kind === 'Unit' || o.kind === 'Building' || o.kind === 'Trained' ? null : el('span', { className: 'kind' }, o.kind)));
   const minutes = Math.min(limit, Math.ceil(r.end / 60000)), rows = [];
   const cells = shown.map((p) => {
     const byMinute = Array.from({ length: minutes }, () => []);
     const reached = p.ages.map((a) => ({ time: a.time, kind: 'Age-up', text: `Age ${AGES[a.age]}`, reached: true }));
     for (const o of [...p.steps, ...reached].sort((a, b) => a.time - b.time)) {
-      const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.findLast((e) => e.kind !== 'Came out');
+      const slot = byMinute[Math.floor(o.time / 60000)], last = slot?.findLast((e) => e.kind !== 'Trained');
       if (!slot || !wanted(group(o))) continue;
-      const out = o.kind === 'Came out' && slot.find((e) => e.kind === o.kind && e.text === o.text && e.source === o.source);
+      const out = o.kind === 'Trained' && slot.find((e) => e.kind === o.kind && e.text === o.text && e.source === o.source);
       if (out) out.count += o.count;
-      else if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && last.failed === o.failed && !last.done && !o.done && o.count && o.kind !== 'Came out') last.count += o.count; else slot.push({ ...o });
+      else if (last && last.kind === o.kind && last.text === o.text && last.placed === o.placed && last.failed === o.failed && !last.done && !o.done && o.count && o.kind !== 'Trained') last.count += o.count; else slot.push({ ...o });
     }
     return byMinute;
   });
@@ -652,7 +655,7 @@ function buildOrders(r) {
       '“5x” counts every attempt in that minute, so the real number can be lower.',
       'Entries with a dotted underline are not certain. For all others, we can be certain that they occurred.',
       'For a building, this means that it was placed. If no finish time is shown, it is not known whether it was finished.',
-      '“3 came out” counts units that certainly came out in that minute, the first of them at the time shown. The replay does not show which order they belong to. Others are missing, more of them the later it gets.',
+      '“3 trained” counts units that were certainly trained in that minute, the first of them at the time shown. The replay does not show which order they belong to. Others are missing, more of them the later it gets.',
       'A treasure is contested if two players went for it within 5 seconds of each other. It was collected at that time, but possibly by the other one.'),
     el('div', { className: 'controls full' }, range, who || null, ...names.map((k, i) => el('label', {}, boxes[i], kinds[k])), all(true), all(false))),
   el('div', { className: 'section' }, el('h2', {}, 'Decks'), el('p', {}, 'Faded cards were not ordered. The blue number is the order in which cards were first ordered, with the time below.')),

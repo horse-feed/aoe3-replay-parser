@@ -86,7 +86,7 @@ pub fn summary(r: &ReplayData) -> Value {
     json!({
         "build": r.build_number, "settings": r.settings, "duration_seconds": r.duration_seconds,
         "resumed_at_ms": r.resumed_at_ms, "exact_cards": r.files.complete(), "warnings": r.warnings, "players": players, "chat": r.chat,
-        "orders": orders, "treasure_orders": treasure_orders, "fights": found.fights, "lost": lost,
+        "orders": orders, "treasure_orders": treasure_orders, "fights": found.fights, "lost": lost, "trade_income": r.trade_income,
         "winner": analysis::detect_winner(&r.players, &r.resigns),
         "map": {
             "size_x": start.size_x, "size_z": start.size_z, "terrain": start.terrain, "objects": start.objects,

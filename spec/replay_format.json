@@ -1,6 +1,6 @@
 {
   "title": "Age of Empires III: Definitive Edition replay format (.age3Yrec)",
-  "spec_version": "1.0.1",
+  "spec_version": "1.1.0",
   "about": "Machine-readable layout. REPLAY_FORMAT.md is the companion for reading, with the evidence and the parts of the world state that this file leaves out. The repository tests decode replays with this file alone and compare the result with the parser.",
   "builds": {
     "verified": [

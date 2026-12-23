@@ -208,6 +208,7 @@ All packages give the same summary. Times are in milliseconds of game time unles
 | `chat` | `time`, `from_id` (0 for messages of the game), `to_id`, `message`. A message to several players is listed once for each |
 | `fights` | `start`, `end`, place, and for each side the units known to be lost |
 | `lost` | Units known to be lost, for each slot |
+| `trade_income` | What trade routes paid: `time_ms`, `player_slot_id`, `route`, `resource`, `amount`. A few visits are missing |
 | `map` | Size, starting objects, trade routes, terrain, and `treasures` with `collected_by` and `collected_ms` |
 | `orders` | Moves and buildings for a moving map: time, slot, x, z, kind (0 move, 1 attack-move, 2 building), then units or building |
 | `warnings` | For example that the game build is unknown or the file is cut off |
@@ -218,12 +219,12 @@ Each player:
 |---|---|
 | `slot_id`, `name`, `clan`, `civ`, `team_id`, `rating`, `ai` | |
 | `resigned`, `resign_time`, `dropped_out` | `dropped_out` if the connection ended instead |
-| `build_order` | Every order of the kinds `train`, `build`, `research`, `shipment`, `market` and `livestock`, with `time`, `time_str`, `name` and `count`. Buildings have `placed`, if that is known |
+| `build_order` | Every order of the kinds `train`, `build`, `research`, `shipment`, `market` and `livestock`, with `time`, `time_str`, `name` and `count`. Buildings have `placed`, `begun_ms` and `finished_ms`, if that is known |
 | `summary.age_ups`, `summary.researches` | `time` of the order and, if proven, `done_ms`, when it was finished |
 | `summary.shipments` | `card`, `time`, `cancelled` and, if proven, `done_ms`, when it arrived |
 | `summary.trained`, `summary.built` | Numbers ordered, by name |
 | `summary.market_trades`, `summary.livestock_sales`, `summary.apm` | |
-| `production` | Units that certainly came out of a building, with `time_ms`. Many others are missing |
+| `production` | Units that came out of a building, with `time_ms`, `count` and `source`: `trained`, `shipment`, `free` (nobody ordered them) or `unclear` (`trained` or `free`). Others are missing, mostly from large fights |
 | `decks` | Cards of each deck, and whether it was `used` |
 
 `full` gives the raw data instead: every order with its details, the selections and camera of the recording player, and the complete starting state. That is `parse(file, full=True)` in Python,

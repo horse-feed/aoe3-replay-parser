@@ -51,7 +51,8 @@ pub struct Production {
     /// Internal name.
     pub unit: String,
     pub count: u32,
-    /// `trained` or `shipment`.
+    /// `trained`, `shipment`, `free` for units that nobody ordered (from the building, a technology or the civ), or `unclear`
+    /// if it can be either: Italians get a villager with each technology.
     pub source: &'static str,
     /// The building they came out of, if its id is known.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -117,6 +118,9 @@ pub struct GameAction {
     /// Exact x and z of a building placed; the details have them rounded.
     #[serde(skip)]
     pub place: Option<[f32; 2]>,
+    /// Height of the click and direction (x, y, z) of a building placed, exact.
+    #[serde(skip)]
+    pub height_and_facing: Option<[f32; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -288,6 +292,20 @@ pub struct StartingState {
     pub trade_routes: Vec<TradeRoute>,
 }
 
+/// What a trade route paid to a player in one visit, proven by a checksum.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct TradeIncome {
+    pub time_ms: u32,
+    pub player_slot_id: u32,
+    /// Number of the route in `starting_state.trade_routes`.
+    pub route: u32,
+    pub resource: String,
+    pub amount: f32,
+    /// The player had ordered a Trading Post at this route before.
+    #[serde(skip)]
+    pub had_post: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct ReplayData {
     pub rec_format_version: u32,
@@ -309,7 +327,14 @@ pub struct ReplayData {
     /// Time and values of checksums 6, world, and 16, objects, of every frame.
     #[serde(skip)]
     pub world_checksums: Vec<(u32, u32, u32)>,
+    /// Whether checksum 17, shots in the air, is not 0, of every frame.
+    #[serde(skip)]
+    pub shots: Vec<bool>,
     pub starting_state: StartingState,
+    pub trade_income: Vec<TradeIncome>,
+    /// Buildings that change the ground, with when their construction began and ended if that was seen.
+    #[serde(skip)]
+    pub sites: Vec<crate::ground::Site>,
     /// The game's own data files, as the replay contains them.
     #[serde(skip)]
     pub files: crate::game_files::GameFiles,

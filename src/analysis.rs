@@ -24,6 +24,11 @@ pub struct BuildOrderEntry {
     /// For a building: whether it was placed. None if that is not known, and for all else.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placed: Option<bool>,
+    /// When construction began and ended, if that is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub begun_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_ms: Option<u64>,
 }
 
 pub fn build_order(actions: &[GameAction], player_slot_id: u32, max_time_ms: u32) -> Vec<BuildOrderEntry> {
@@ -64,6 +69,8 @@ pub fn build_order(actions: &[GameAction], player_slot_id: u32, max_time_ms: u32
             name,
             count: a.details.get("count").and_then(|v| v.as_u64()).filter(|_| action == "train").unwrap_or(1),
             placed: a.details.get("placed").and_then(|v| v.as_bool()),
+            begun_ms: get_detail_u64_opt(&a.details, "begun_ms"),
+            finished_ms: get_detail_u64_opt(&a.details, "finished_ms"),
         });
     }
     bo

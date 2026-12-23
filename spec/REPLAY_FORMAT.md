@@ -1,6 +1,6 @@
 # Age of Empires III: Definitive Edition replay format
 
-Spec version 1.0.1. This is an unofficial description of `.age3Yrec` files, worked out from replays, the game's data files
+Spec version 1.1.0. This is an unofficial description of `.age3Yrec` files, worked out from replays, the game's data files
 and controlled test games. It is not from the game's makers.
 
 **Programs and agents:** use [replay_format.json](replay_format.json), which describes the command stream completely enough to decode it.
@@ -225,9 +225,12 @@ The table after the compressed data names the values, for example `setResource -
 | Checksum | Values |
 |---|---|
 | 1 | Resource gains: u32 resource (0 coin, 1 wood, 2 food), f32 new amount, u32 0, f32 old amount |
-| 6 | World: length and time of the frame, a random number, then objects that were made, see below |
+| 6 | World: length and time of the frame, a random number, then objects that were made, the ground and more, see below |
 | 7 | Technologies: a listing for every player, and the effects of what was completed, see below |
 | 16 | Objects created, removed and so on: 0x140275E3, u32 object id |
+| 17 | Shots in the air: 0 if there are none |
+
+Checksums 1 and 6 of a frame are about the update before it. 0, 12, 13, 15, 23 and 24 were always 0.
 
 A checksum cannot be turned back into many values, but a guess can be tested. **Collected treasures**: when checksum 16 is the CRC of
 0x140275E3 and the id of a treasure (section 3), that treasure was collected; the reward is added in the frame before. In 459 games of all builds, 3,906 treasures were found this
@@ -237,16 +240,16 @@ message for all rewards but resources (171 of 173), so that is better where it e
 A treasure that is a captive unit is not removed, so it does not show up; the game's message tells.
 
 **Placed buildings**: an order takes effect in the next frame. After an order to build (command 3), checksum 16 of that frame is not 0 if the building was placed:
-4,400 of 4,407 orders in 125 games, against 9% of other frames.
+4,400 of 4,407 orders in 125 games, against 9% of other frames. Checksum 6 says more, see below.
 
 **Units made**: checksum 6 can prove that units came out of a building (`src/unit_checksum.rs`). Its values, all as 4 bytes:
 
 | Value | |
 |---|---|
-| u32 | Milliseconds since the last frame |
+| u32 | Length of the frame before, in milliseconds |
 | u32 | A random number below 32768 |
 | u32 | Time of the last frame, counted with the first frame (35 ms in single player, 100 ms in multiplayer) |
-| u32 unit type, f32 x, f32 y, f32 z, u32 1 | For each object made, in order. Other events add values that are not decoded |
+| u32 unit type, f32 x, f32 y, f32 z, u32 1 | For each object made, in order |
 
 In about nine of ten frames nothing was made. Only the random number is unknown then, so it can be read, and with it the state of the generator: `s = (s * 214013 + 2531011) mod 2^31`,
 the number is `s >> 16`. Followed from frame to frame, this leaves few possible random numbers for the frames between.
@@ -254,17 +257,57 @@ the number is `s >> 16`. Followed from frame to frame, this leaves few possible 
 A unit appears exactly where its building stands, before it walks out. Place and height of a building must be exact, all 32 bits. Those of the start are in
 section 3.7 and x and z of others in the order (command 3; for command 79, those of the socket). The height is not recorded. It is near the mean of the terrain corners under
 the building, exactly the mean if the ground there is level, and a multiple of 0.5, mostly -1, for a dock. The checksum can be solved for it: the right height is
-the one that explains several frames. Units come in batches of 1 to 5, or 10.
+the one that explains several frames. For most buildings it can also be computed, see "the ground" below. Units come in batches of 1 to 5, or 10. If buildings that were ordered
+with one click finish in the same frame, their units come in the order in which the buildings were built.
+
+Someone who stands still and shoots makes a shot at the same place every three seconds, which looks like a building that trains. Such a place shows itself: checksum 17 is not 0, the object is gone
+within 5 s, or the units come faster than they can be trained. When one shot and some units were made in the same frame, the value of the shot can be taken from frames in which it was alone.
 
 A **shipment** adds the units of its card (effects `FreeHomeCityUnit...` of `techtree`) in the same way at the Town Center or another building, usually 40.0 s after the
 order. Villagers of a shipment look like trained ones, and a batch of 5 trained cavalry like a card with 5, so shipments must be tested first, and one whose arrival checksum 7
 does not prove counts only at 40.0 s if the same units were also being trained there.
 
-Test: in frames with new objects, checksum 16 has their ids, and later orders show who owns these ids. In 136 games of builds 201696 to 386756, 7,827 of 9,826 frames could
-be compared this way, and the owner was the same in all of them. With the checksums changed at random, three runs gave 0, 4 and 5 false frames.
+Units can also come without an order: Ottoman Settlers, guards of a building, units of a technology or an age. They come in the frame in which the technology is completed. Italians get a Settler with each
+technology, which can look like one that was trained at that moment.
 
-Limits: a missing match means **nothing**. About a quarter of the units ordered are found; the rest came out in a frame with other events, or of a building whose height was not found. When two players
+Test: in frames with new objects, checksum 16 has their ids, and later orders show who owns these ids. In 91 games that were not used to develop this, about 94% of the units whose appearance is
+known this way were found, against 74% before the ground and the shots were understood; of a player's units that are used at all, at least 48%. In 981 games with 79,253 groups of trained units, about 9 contradicted other
+evidence. With half of the busy frames changed at random, 40 games gave 2 and 0 false frames.
+
+Limits: a missing match means **nothing**. The unit may have come out in a frame with other events, or of a building whose height was not found. When two players
 built in the same place, such as a Trading Post that was lost and rebuilt, nothing tells whose units they are, so none are listed. Units from abilities, treasures and the like are not covered.
+
+**Orders to build**: when the game carries out command 3, it adds a record to checksum 6, before the random number (`src/build_checksum.rs`). All values are 4 bytes:
+
+| Value | |
+|---|---|
+| u32 type, u32 limit | Unit type of the building and how many the player may have, 0xFFFFFFFF if there is no limit |
+| u32 number | How many the player has. Only with a limit |
+| u32 type, u32 player, f32 x, y, z | The three are the vector to the right of the building: (fz, 0 * fx - 0 * fz, -fx) for the direction f of the order |
+| u32 4, u32 1 | Then the constant 0x140275E3 if it is placed on a socket |
+| u32 1, 1, 1 | Only two of them if a wagon builds it, without a cost |
+| u32 type, f32 x, y, z, u32 0 | Place of the click. A Trading Post on a trade route adds an f32, its place along the route, a multiple of 0.05 |
+
+An order that fails ends early: after `type, limit, number` if the limit is reached; with `4, 1, 0x140275E3, 0, 0` if something is in the way; with `4, 1, 1, 1, 0` if it cannot be paid; with `4, 1, 0`
+without a free socket. If the builder is dead by then, nothing is added. For command 79 only the record of an order that cannot be paid is known: `4, 1, 0x140275E3, 1, 1, 0`.
+About nine of ten orders can be explained, fewer in late fights. 42 of 8,851 had failed. In 981 games, one of 577 failures contradicted other evidence and none of 55,571 placed buildings did.
+
+**The ground**: buildings with the flag `FlattenGround` (not walls) level the ground (`src/ground.rs`), which gives the time at which construction **began** and **finished**.
+
+- S is the set of corners of all terrain tiles that the turned outline of the building touches. Its height is their mean, summed as f32 by x, then z.
+- Each corner less than 6 from the outline moves toward that mean: with t = distance / 6 and s = t² (3 - 2t), the new height is mean * (1 - s) + old * s.
+- This happens when the first builder starts, and again when the building is finished. In between, while the share built is below 0.001, only S moves:
+  h += (mean of S now - h) * (built now - built before) / (0.001 - built before).
+- Each corner that changes adds its number (ix * number of corners along z + iz) as a u32 and its new height as an f32 to checksum 6.
+- The share built grows by the frame's length / `buildpoints`, times the rate of each builder: 1 for a villager, 1.2, 1.33, 2, 2.66 and others for the rest.
+- A Manor comes with a Settler, which is made in the frame in which it is finished.
+
+In 68 games used for development, the beginning was found for 90% of these buildings and the end for 84%. In 611 of 611 cases, the first unit came out after the end. In 981 games, 24 of 29,965 beginnings and 2 of 26,287 ends
+contradicted other evidence. A building without a known end may still have been finished. On flat ground the beginning and the end look the same, so one alone gives no time.
+
+**Trade routes**: a visit of the trader adds 22 values to checksum 6 (`src/trade_income.rs`): f32 amount, u32 route, u32 player, nine f32 (what a crate holds: 85 of one resource, else 0), f32 multiplier, nine
+f32 (what is paid). The nine are coin, wood, food, fame, skill, xp, shipments, export and influence. The amount is 85 times the multiplier and stays the same for a route all game long; it is not recorded, but the right one
+explains every visit. In 39 of 41 games with Trading Posts it was found; about one visit in 25 is missed. With the checksums moved by some frames, none was found.
 
 **Completed technologies, ages and shipments**: checksum 7 covers the technologies of all players, so a completion can be proven and timed to the frame
 (`src/tech_checksum.rs`). All of the following comes from comparing computed values; what a flag means is known from its name only.
@@ -1117,5 +1160,5 @@ Positions in `battle.xml`. 0 was never seen in a replay.
 
 - Command 0: the distance-like number in 70 moves.
 - Commands 6, 24, 26 and 65: never seen.
-- Checksums: only 1 and 16 are described, and frames with several events are not read.
+- Checksums: 1, 6, 7, 16 and 17 are described. Frames with many events, as in large fights, are mostly not read.
 - World state: most of the player blocks, map triggers and the AI memory.

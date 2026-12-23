@@ -97,6 +97,9 @@ impl<'a> Document<'a> {
 }
 
 /// A card of a home city.
+/// Units that a building makes without having them among those it can train.
+const SPAWNS: [(&str, &str); 2] = [("CommunityPlaza", "xpWarrior"), ("Factory", "Cannon")];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Card {
     /// Place in the order that shipment commands count in: by age, then as in the file.
@@ -134,11 +137,25 @@ pub struct Technology {
 pub struct UnitData {
     pub name: String,
     pub train_seconds: f32,
+    /// How many of a building a player can have, before cards and ages change it.
+    pub build_limit: Option<u32>,
+    /// Whether it stands on something: a mine, a settlement, a trade route.
+    pub needs_socket: bool,
     pub moves: bool,
     /// Half its size in x and z.
     pub radius: [f32; 2],
     /// Units it can make.
     pub trains: Vec<String>,
+    /// Seconds one villager needs to build it.
+    pub build_points: f32,
+    /// The same if it is built without its cost, by an Italian architect.
+    pub free_build_points: Option<f32>,
+    /// Whether the game levels the ground under it.
+    pub levels_ground: bool,
+    /// Villagers, ships and wagons are trained one at a time.
+    pub alone: bool,
+    /// How many are trained at once, if that is not 5.
+    pub batch: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -162,6 +179,12 @@ pub struct GameFiles {
     /// Units that a technology or card brings, in the order of the file: (unit, number).
     #[serde(skip)]
     card_units: HashMap<String, Vec<(String, u32)>>,
+    /// What an army that is trained as one consists of: (unit, number) in order.
+    #[serde(skip)]
+    pub armies: HashMap<String, Vec<(String, u32)>>,
+    /// (Civ, unit) for units that a civ trains only in blocks of this size.
+    #[serde(skip)]
+    pub blocks: HashMap<(String, String), u32>,
     /// The whole tech tree, for the checksums.
     #[serde(skip)]
     pub tech_tree: TechTree,
@@ -171,6 +194,8 @@ impl GameFiles {
     pub fn read(data: &[u8]) -> Self {
         let mut files = GameFiles::default();
         let mut homes: HashMap<String, HomeCity> = HashMap::new();
+        // (Building, unit) for what technologies let a building train.
+        let mut added_units: Vec<(String, String)> = Vec::new();
         let mut from = 0;
         while let Some(at) = memchr::memmem::find(&data[from..], b"XR\x04\0\0\0\x08\0\0\0").map(|i| i + from) {
             from = at + 10;
@@ -193,6 +218,24 @@ impl GameFiles {
                 "protounitcommands" => files.unit_commands = doc.children(&doc.root, "protounitcommand").map(|p| doc.text(p, "name").unwrap_or_default()).collect(),
                 "civs" => {
                     files.civs = doc.children(&doc.root, "civ").map(|c| doc.text(c, "name").unwrap_or_default()).collect();
+                    let mut blocks = Vec::new();
+                    doc.all(&doc.root, "multipleblocktrain", &mut blocks);
+                    for b in blocks {
+                        let list = |group: &str, key: &str| -> Vec<String> {
+                            doc.children(b, group).flat_map(|g| doc.children(g, key)).map(|n| decode(n.text).trim().to_string()).collect()
+                        };
+                        let (Some(army), counts) = (doc.text(b, "multipleblockunit"), list("unitcounts", "count")) else { continue };
+                        let made = list("units", "unit").into_iter().zip(counts.iter().filter_map(|c| c.parse().ok())).collect();
+                        files.armies.entry(army).or_insert(made);
+                    }
+                    for civ in doc.children(&doc.root, "civ") {
+                        let Some(name) = doc.text(civ, "name") else { continue };
+                        for b in doc.children(civ, "blocktrain") {
+                            if let (Some(unit), Some(n)) = (doc.text(b, "unit"), doc.text(b, "count").and_then(|c| c.parse().ok())) {
+                                files.blocks.insert((name.clone(), unit), n);
+                            }
+                        }
+                    }
                     files.tech_tree.age_techs = doc.children(&doc.root, "civ").map(|c| {
                         doc.children(c, "agetech").filter_map(|a| Some((doc.text(a, "age")?, doc.text(a, "tech")?))).collect()
                     }).collect();
@@ -205,10 +248,20 @@ impl GameFiles {
                     (files.technologies, files.added_cards) = technologies(&doc);
                     files.tech_tree.techs = tech_tree(&doc);
                     files.card_units = card_units(&doc);
+                    added_units = doc.children(&doc.root, "tech").flat_map(|t| doc.children(t, "effects")).flat_map(|e| doc.children(e, "effect"))
+                        .filter(|e| doc.attribute(e, "type").as_deref() == Some("CommandAdd"))
+                        .filter_map(|e| Some((e, doc.attribute(e, "proto")?)))
+                        .flat_map(|(e, unit)| doc.children(e, "target").map(move |t| (decode(t.text).trim().to_string(), unit.clone())).collect::<Vec<_>>()).collect();
                     files.research_ms = doc.children(&doc.root, "tech").filter_map(|t| {
                         Some((doc.attribute(t, "name")?, (doc.text(t, "researchpoints")?.parse::<f64>().ok()? * 1000.0) as u32))
                     }).filter(|t| t.1 > 0).collect();
                 }
+            }
+        }
+        added_units.extend(SPAWNS.map(|(b, u)| (b.to_string(), u.to_string())));
+        for (building, unit) in added_units {
+            if let Some(b) = files.units.iter_mut().find(|u| u.name == building).filter(|b| !b.trains.contains(&unit)) {
+                b.trains.push(unit);
             }
         }
         for (i, civ) in files.civs.iter().enumerate() {
@@ -354,9 +407,16 @@ fn unit_data(doc: &Document) -> Vec<UnitData> {
         UnitData {
             name: doc.attribute(u, "name").unwrap_or_default(),
             train_seconds: value("trainpoints", 10_000.0),
+            build_limit: doc.text(u, "buildlimit").and_then(|t| t.parse().ok()),
+            needs_socket: doc.text(u, "socketunittype").is_some(),
             moves: value("maxvelocity", 1.0) > 0.0,
             radius: [value("obstructionradiusx", 30.0), value("obstructionradiusz", 30.0)],
             trains: doc.children(u, "train").map(|t| decode(t.text).trim().to_string()).collect(),
+            build_points: value("buildpoints", 10_000.0),
+            free_build_points: doc.text(u, "freebuildpoints").and_then(|t| t.trim().parse().ok()),
+            levels_ground: doc.children(u, "flag").any(|f| decode(f.text).trim().eq_ignore_ascii_case("FlattenGround")),
+            alone: doc.children(u, "unittype").any(|t| ["AbstractVillager", "Ship", "AbstractWagon"].contains(&decode(t.text).trim())),
+            batch: doc.text(u, "trainbatchsize").and_then(|t| t.parse().ok()),
         }
     }).collect()
 }

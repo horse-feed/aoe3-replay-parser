@@ -11,6 +11,7 @@ pub mod error;
 pub mod binary;
 pub mod types;
 pub mod decompress;
+pub mod ground;
 pub mod header;
 pub mod deck;
 pub mod team;
@@ -25,7 +26,9 @@ pub mod summary;
 pub mod fights;
 pub mod checksum;
 pub mod tech_checksum;
+pub mod trade_income;
 pub mod unit_checksum;
+pub mod build_checksum;
 pub mod map_state;
 
 use error::Result;
@@ -40,6 +43,12 @@ pub fn parse_replay(path: impl AsRef<std::path::Path>) -> Result<ReplayData> {
 
 /// Parse a replay from the contents of its file.
 pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
+    parse_altered(file, |_| ())
+}
+
+/// The same, but `alter` may change the data before anything is proven with the checksums of units: for tests by chance.
+#[doc(hidden)]
+pub fn parse_altered(file: &[u8], alter: impl FnOnce(&mut ReplayData)) -> Result<ReplayData> {
     let data = decompress::decompress(file)?;
     let mut result = ReplayData::default();
     let expected = file.get(4..8).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap())) as usize;
@@ -115,7 +124,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
         files = game_files::GameFiles::old();
         result.warnings.push("this replay is from a build that did not store the game's data files yet: some shipments may have the name of another card".into());
     }
-    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, tech_checksums, world_checksums, dropped_frames) = command::parse_commands(&data, build, &files)?;
+    let (duration_ms, cmd_chat, cmd_resigns, cmd_actions, recorder_view, object_checksums, tech_checksums, world_checksums, shots, dropped_frames) = command::parse_commands(&data, build, &files)?;
     if dropped_frames > 0 {
         result.warnings.push(format!(
             "{dropped_frames} frames could not be read to the end, so commands may be missing"
@@ -137,6 +146,7 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     result.object_checksums = object_checksums;
     result.tech_checksums = tech_checksums;
     result.world_checksums = world_checksums;
+    result.shots = shots;
 
     // Resolve IDs using embedded name tables
     let (replay_proto, replay_tech) = name_table::extract_name_tables(&data);
@@ -224,7 +234,22 @@ pub fn parse_bytes(file: &[u8]) -> Result<ReplayData> {
     }
     result.files = files;
     tech_checksum::mark_done(&mut result, &name_table::units_and_types(&data));
-    for (slot, made) in unit_checksum::find(&result) {
+    alter(&mut result);
+    let mut production = Vec::new();
+    if let Some(mut frames) = unit_checksum::Frames::new(&result.world_checksums, &result.shots) {
+        let orders = build_checksum::find(&result, &frames, 0);
+        build_checksum::mark(&mut result.actions, &orders.verdicts);
+        frames.know(&orders);
+        result.trade_income = trade_income::find(&result, &mut frames);
+        (production, result.sites) = unit_checksum::find_all(&result, frames);
+        let sites = std::mem::take(&mut result.sites);
+        ground::mark(&mut result.actions, &sites);
+        result.sites = sites;
+        let made = production.iter().map(|p| p.1.time_ms).collect();
+        let beside = build_checksum::placed_beside(&result, &orders.open, &made);
+        build_checksum::mark(&mut result.actions, &beside);
+    }
+    for (slot, made) in production {
         if let Some(player) = result.players.iter_mut().find(|p| p.slot_id == slot) {
             player.production.push(made);
         }

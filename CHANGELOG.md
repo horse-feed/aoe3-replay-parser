@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased, spec 1.1.0
+
+Many more units are proven (`production`): in 91 games that were not used for development, 94% of the units whose appearance is known by other means, against 74% before. About one in 400 units in 0.1.0
+was really a shot of a soldier who stood still; those are gone. `source` can now also be `free`, for units that nobody ordered, and `unclear`, for Italian Settlers that were trained or came with a
+technology. Code that took everything but `shipment` for trained must check for `trained`.
+
+Buildings have `begun_ms` and `finished_ms`, when construction began and ended (`src/ground.rs`). A missing `finished_ms` does not mean that it was never finished.
+
+Orders to build say what became of them: `build_result` is `placed`, `not_paid`, `blocked`, `limit_reached`, `no_socket` or `not_carried_out` (`src/build_checksum.rs`). `placed` follows from it, and more buildings have a
+`building_id`. With `building_id_proof` `only_one`, the id is the only one that is left, which is no proof.
+
+`trade_income` lists what trade routes paid: time, player, route, resource and amount (`src/trade_income.rs`).
+
 ## 0.1.0 (2026-12-22), spec 1.0.1
 
 Packages for Python (`python/`) and JavaScript (`js/`), a guide to using the parser (`docs/USING.md`), and `--summary` on the command line: what the demo page shows, as JSON.

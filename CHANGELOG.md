@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased, spec 1.0.1
+## 0.1.0 (2026-12-22), spec 1.0.1
 
 Packages for Python (`python/`) and JavaScript (`js/`), a guide to using the parser (`docs/USING.md`), and `--summary` on the command line: what the demo page shows, as JSON.
 `spec/REPLAY_FORMAT.md` now describes the newest build only; what differs in older ones moved to `spec/HISTORY.md`.
@@ -73,6 +73,6 @@ Ages reached, completed research and arrived shipments are recognized in all 15 
 
 After a revolution, shipments get the names of the cards from the revolution's own deck. They had the names of the old deck.
 
-## 0.1.0 (2026-12-22), spec 1.0.0
+## First public state, spec 1.0.0
 
 First public version. Checked with game builds 234693, 270052, 305820, 386756, 608482 and 608630.

@@ -1,0 +1,52 @@
+# Publishes a release when a tag such as v0.1.0 is pushed: the command line program for Windows and Linux, and both packages.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: aoe3_parser-windows.exe, built: aoe3_parser.exe }
+          # Linked statically, so that it runs on any distribution.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: aoe3_parser-linux, built: aoe3_parser }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - run: mkdir out && cp target/${{ matrix.target }}/release/${{ matrix.built }} out/${{ matrix.name }}
+      - run: test "$(out/${{ matrix.name }} --version | tr -d '\r')" = "aoe3_parser ${GITHUB_REF_NAME#v}"
+      - run: out/${{ matrix.name }} web/sample.age3yrec --summary | jq -e '.players | length == 2'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup target add wasm32-unknown-unknown
+      - run: python -m pip install build
+      - run: bash tools/build_packages.sh
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "${GITHUB_REF_NAME#v}" --notes-file .github/release_notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

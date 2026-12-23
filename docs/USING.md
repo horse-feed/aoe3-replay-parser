@@ -65,7 +65,11 @@ Names and chat are written by strangers: insert them as text, never as HTML.
 
 ## Command line
 
-This needs [Rust](https://rustup.rs):
+Download the program for [Windows](https://github.com/horse-feed/aoe3-replay-parser/releases/latest/download/aoe3_parser-windows.exe) or [Linux](https://github.com/horse-feed/aoe3-replay-parser/releases/latest/download/aoe3_parser-linux) and rename it to `aoe3_parser.exe` or `aoe3_parser`.
+It needs no installation. Windows may warn that it does not know the publisher, because the program is not signed. On Linux, run `chmod +x aoe3_parser` first.
+The examples here expect it in a folder on the `PATH`; otherwise write out where it is.
+
+On macOS, or to build it yourself, install [Rust](https://rustup.rs) and then:
 
 ```
 cargo install --git https://github.com/horse-feed/aoe3-replay-parser aoe3_parser

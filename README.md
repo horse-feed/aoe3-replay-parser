@@ -20,7 +20,7 @@ One parser reads replays from the release of the game in October 2020 up to buil
 | Node.js | `npm install https://horse-feed.github.io/aoe3-replay-parser/aoe3-replay-0.1.0.tgz` | `await parse(await readFile('game.age3Yrec'))` |
 | Web page | `import { parse } from 'https://horse-feed.github.io/aoe3-replay-parser/aoe3_replay.js'` | `await parse(file)` |
 | Rust | `cargo add aoe3_parser --git https://github.com/horse-feed/aoe3-replay-parser --no-default-features` | `aoe3_parser::parse_replay("game.age3Yrec")?` |
-| Command line, any other language | `cargo install --git https://github.com/horse-feed/aoe3-replay-parser aoe3_parser` | `aoe3_parser game.age3Yrec --summary` prints JSON |
+| Command line, any other language | Download for [Windows](https://github.com/horse-feed/aoe3-replay-parser/releases/latest/download/aoe3_parser-windows.exe) or [Linux](https://github.com/horse-feed/aoe3-replay-parser/releases/latest/download/aoe3_parser-linux) | `aoe3_parser game.age3Yrec --summary` prints JSON |
 
 **[The guide](docs/USING.md)** has complete examples, also for C# and Go, and describes the result.
 

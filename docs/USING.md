@@ -82,7 +82,7 @@ cargo install --git https://github.com/horse-feed/aoe3-replay-parser aoe3_parser
 JSON goes to the standard output as UTF-8, warnings to the standard error. The exit code is 1 if the file cannot be read. With [jq](https://jqlang.org):
 
 ```sh
-aoe3_parser game.age3Yrec --summary | jq -r '.players[] | .name, (.build_order[:10][] | "  \(.time_str) \(.action) \(.name)")'
+aoe3_parser game.age3Yrec --summary | jq -r '.players[] | "\(.name) \(.civ)", (.build_order[:10][] | "  \(.time_str) \(.action) \(.name)")'
 ```
 
 Any language that can start a program and read JSON can use this, as in the next two examples.

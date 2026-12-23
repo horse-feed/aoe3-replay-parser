@@ -8,7 +8,7 @@ The parser works offline and sends nothing anywhere.
 
 ## Python
 
-Python 3.9 or later, on Windows, macOS and Linux:
+Python 3.9 or later. Tested on Windows and Linux; macOS should work but is untested:
 
 ```
 pip install https://horse-feed.github.io/aoe3-replay-parser/aoe3_replay-0.1.0-py3-none-any.whl
